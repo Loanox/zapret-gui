@@ -18,6 +18,7 @@ using ZapretGui.Core.Settings;
 using ZapretGui.Core.Theming;
 using ZapretGui.Core.Sites;
 using ZapretGui.Core.Strategy;
+using ZapretGui.Core.SystemOps;
 
 namespace ZapretGui.App.ViewModels;
 
@@ -53,6 +54,7 @@ public sealed class MainViewModel : ObservableObject
         AutoFindCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: false), () => CanAct);
         DeepScanCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: true), () => CanAct);
         TempCommand = new AsyncRelayCommand(ToggleTempAsync, () => Temp.Enabled);
+        ShortcutCommand = new RelayCommand(CreateShortcut);
         _tempTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => _ = CheckTempAsync(), Dispatcher.CurrentDispatcher);
         _tempTimer.Stop();
         CancelFindCommand = new RelayCommand(() => _findCts?.Cancel(), () => IsFinding);
@@ -353,6 +355,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand AutoFindCommand { get; }
     public ICommand DeepScanCommand { get; }
     public ICommand TempCommand { get; }
+    public ICommand ShortcutCommand { get; }
     public ICommand CancelFindCommand { get; }
     public ICommand UninstallCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -923,6 +926,35 @@ public sealed class MainViewModel : ObservableObject
             MessageBox.Show(text, "Tamamen kaldır", MessageBoxButton.OK,
                 report.Failed.Count > 0 || report.RebootPending ? MessageBoxImage.Warning : MessageBoxImage.Information);
         });
+    }
+
+    private void CreateShortcut()
+    {
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(desktop) || string.IsNullOrEmpty(exe))
+        {
+            _log.Write("Masaüstü ya da program yolu bulunamadı; kısayol oluşturulamadı.", LogKind.Error);
+            return;
+        }
+        var lnk = DesktopShortcut.PathOn(desktop);
+        if (_svc.DryRun)
+        {
+            _log.Write($"kısayol oluşturulurdu: {lnk} (hedef: {exe})", LogKind.DryRun);
+            return;
+        }
+        try
+        {
+            DesktopShortcut.Create(lnk, exe);
+            _log.Write($"Kısayol oluşturuldu: {lnk}", LogKind.Success);
+            MessageBox.Show("Masaüstüne kısayol oluşturuldu:\n" + lnk, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+                                      or System.Runtime.InteropServices.COMException)
+        {
+            _log.Write("Kısayol oluşturulamadı: " + e.Message, LogKind.Error);
+            MessageBox.Show("Kısayol oluşturulamadı: " + e.Message, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void Elevate()

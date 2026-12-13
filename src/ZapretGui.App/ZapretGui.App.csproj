@@ -11,6 +11,7 @@
     <AssemblyTitle>Zapret GUI</AssemblyTitle>
     <Product>Zapret GUI</Product>
     <Version>0.2.0</Version>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Tek dosya yayın: dotnet publish -c Release (build çıktısını değiştirmez). -->
@@ -21,6 +22,10 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ZapretGui.Core\ZapretGui.Core.csproj" />
