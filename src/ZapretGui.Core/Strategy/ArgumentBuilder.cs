@@ -9,7 +9,7 @@ public static class ArgumentBuilder
     public static IReadOnlyList<string> Build(AppSettings s, Preset p, Paths paths)
     {
         if (s.Custom is { } c)
-            p = new Preset("custom", "Özel", "Elle girilen yöntem", c.Method, c.SplitPos, c.SplitSeqOvl, c.Ttl, c.AutoTtl, c.Fooling, c.Repeats);
+            p = new Preset("custom", "Özel", "Elle girilen yöntem", c.Method, c.SplitPos, c.SplitSeqOvl, c.Ttl, c.AutoTtl, c.Fooling, c.Repeats, c.FakeTlsMod);
         ArgValidator.Validate(p);
 
         var voice = s.Groups.Contains(SiteGroup.DiscordVoice);
@@ -31,6 +31,7 @@ public static class ArgumentBuilder
         if (p.Ttl is not null) args.Add($"--dpi-desync-ttl={p.Ttl}");
         if (p.AutoTtl is not null) args.Add($"--dpi-desync-autottl={p.AutoTtl}");
         if (p.Fooling is not null) args.Add($"--dpi-desync-fooling={p.Fooling}");
+        if (p.FakeTlsMod is not null) args.Add($"--dpi-desync-fake-tls-mod={p.FakeTlsMod}");
         if (p.Repeats is not null) args.Add($"--dpi-desync-repeats={p.Repeats}");
 
         if (s.Quic)

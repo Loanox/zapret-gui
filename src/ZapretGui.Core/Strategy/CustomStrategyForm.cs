@@ -30,6 +30,7 @@ public sealed class CustomStrategyForm
 
     /// <summary>Formda alanı olmayan değer; olduğu gibi korunur.</summary>
     public int? SplitSeqOvl { get; init; }
+    public string? FakeTlsMod { get; init; }
 
     public static CustomStrategyForm From(CustomStrategy c) => new()
     {
@@ -40,6 +41,7 @@ public sealed class CustomStrategyForm
         Fooling = c.Fooling?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [],
         Repeats = c.Repeats?.ToString(CultureInfo.InvariantCulture) ?? "",
         SplitSeqOvl = c.SplitSeqOvl,
+        FakeTlsMod = c.FakeTlsMod,
     };
 
     public CustomStrategyFormResult Parse()
@@ -66,10 +68,10 @@ public sealed class CustomStrategyForm
 
         if (errors.Count > 0) return new CustomStrategyFormResult(null, errors);
 
-        var strategy = new CustomStrategy(method!, splitPos, SplitSeqOvl, ttl, autoTtl, fooling, repeats);
+        var strategy = new CustomStrategy(method!, splitPos, SplitSeqOvl, ttl, autoTtl, fooling, repeats, FakeTlsMod);
         // Alan alan geçen değerlerde kalan tek kural TTL ile otomatik TTL'nin birlikte verilmemesi.
         Check(errors, TtlField, new Preset("x", "x", "x", strategy.Method, strategy.SplitPos, strategy.SplitSeqOvl,
-            strategy.Ttl, strategy.AutoTtl, strategy.Fooling, strategy.Repeats));
+            strategy.Ttl, strategy.AutoTtl, strategy.Fooling, strategy.Repeats, strategy.FakeTlsMod));
         return errors.Count > 0 ? new CustomStrategyFormResult(null, errors) : new CustomStrategyFormResult(strategy, errors);
     }
 
