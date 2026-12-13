@@ -481,3 +481,7 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 .superpowers/
+strateji-sonuc.txt
+dagitim/out/
+dagitim/*.zip
+dagitim/*.sha256.txt
