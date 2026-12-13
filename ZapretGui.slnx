@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZapretGui.App/ZapretGui.App.csproj" />
     <Project Path="src/ZapretGui.Core/ZapretGui.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

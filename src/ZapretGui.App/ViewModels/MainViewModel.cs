@@ -1,0 +1,596 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using ZapretGui.App.Help;
+using ZapretGui.App.Infrastructure;
+using ZapretGui.Core.Download;
+using ZapretGui.Core.Install;
+using ZapretGui.Core.Settings;
+using ZapretGui.Core.Sites;
+using ZapretGui.Core.Strategy;
+
+namespace ZapretGui.App.ViewModels;
+
+public enum StatusKind { Unknown, NotInstalled, Running, Stopped }
+
+public sealed class MainViewModel : ObservableObject
+{
+    private static readonly Color Green = Color.FromRgb(0x22, 0xC5, 0x5E);
+    private static readonly Color Amber = Color.FromRgb(0xF5, 0x9E, 0x0B);
+    private static readonly Color Gray = Color.FromRgb(0x64, 0x74, 0x8B);
+
+    private readonly AppServices _svc;
+    private readonly LogSink _log;
+    private bool _loading;
+
+    public MainViewModel(AppServices svc, LogSink log)
+    {
+        _svc = svc;
+        _log = log;
+
+        Methods = [.. CustomStrategyForm.MethodOptions.Select(m => new SelectableOption(m, m, OnAdvancedChanged))];
+        Foolings = [.. CustomStrategyForm.FoolingOptions.Select(f => new SelectableOption(f, f, OnAdvancedChanged))];
+        Groups = [.. Enum.GetValues<SiteGroup>().Select(g => new SelectableOption(g.ToString(), Explanations.GroupLabel(g), OnSettingsChanged))];
+
+        InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanAct && !IsInstalled);
+        ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => CanAct && IsInstalled);
+        ToggleRunCommand = new AsyncRelayCommand(ToggleRunAsync, () => CanAct && IsInstalled);
+        AutoFindCommand = new AsyncRelayCommand(AutoFindAsync, () => CanAct);
+        UninstallCommand = new AsyncRelayCommand(UninstallAsync, () => CanAct && HasJournal);
+        RefreshCommand = new AsyncRelayCommand(() => RunAsync("Durum okunuyor…", () => Task.CompletedTask), () => !IsBusy);
+        ElevateCommand = new RelayCommand(Elevate);
+        ClearLogCommand = new RelayCommand(() => _log.Lines.Clear());
+    }
+
+    // ---- Mod ----
+    public bool IsDryRun => _svc.DryRun;
+    public bool NeedsElevation => !_svc.IsAdmin && !_svc.DryRun;
+    public bool CanUseSystem => _svc.IsAdmin || _svc.DryRun;
+    public string WindowTitle => _svc.DryRun ? "Zapret GUI · DENEME MODU" : "Zapret GUI";
+    public ObservableCollection<LogLine> Log => _log.Lines;
+
+    // ---- Meşguliyet ----
+    private bool _isBusy;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set { if (Set(ref _isBusy, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
+
+    private string _busyText = "";
+    public string BusyText { get => _busyText; private set => Set(ref _busyText, value); }
+
+    private bool CanAct => CanUseSystem && !IsBusy;
+
+    // ---- Durum ----
+    private StatusKind _status = StatusKind.Unknown;
+    public StatusKind Status { get => _status; private set => Set(ref _status, value); }
+
+    private string _statusTitle = "Durum okunuyor…";
+    public string StatusTitle { get => _statusTitle; private set => Set(ref _statusTitle, value); }
+
+    private string _statusDetail = "";
+    public string StatusDetail { get => _statusDetail; private set => Set(ref _statusDetail, value); }
+
+    private string _statusGlyph = "";
+    public string StatusGlyph { get => _statusGlyph; private set => Set(ref _statusGlyph, value); }
+
+    private Color _statusColor = Gray;
+    public Color StatusColor { get => _statusColor; private set => Set(ref _statusColor, value); }
+
+    private bool _isInstalled;
+    public bool IsInstalled { get => _isInstalled; private set => Set(ref _isInstalled, value); }
+
+    private bool _isRunning;
+    public bool IsRunning
+    {
+        get => _isRunning;
+        private set { if (Set(ref _isRunning, value)) OnPropertyChanged(nameof(ToggleRunText)); }
+    }
+
+    public string ToggleRunText => IsRunning ? "Durdur" : "Başlat";
+
+    private bool _hasJournal;
+    public bool HasJournal { get => _hasJournal; private set => Set(ref _hasJournal, value); }
+
+    private string _dnsBadge = "—";
+    public string DnsBadge { get => _dnsBadge; private set => Set(ref _dnsBadge, value); }
+    private bool _dnsOk;
+    public bool DnsOk { get => _dnsOk; private set => Set(ref _dnsOk, value); }
+
+    private string _defenderBadge = "—";
+    public string DefenderBadge { get => _defenderBadge; private set => Set(ref _defenderBadge, value); }
+    private bool _defenderOk;
+    public bool DefenderOk { get => _defenderOk; private set => Set(ref _defenderOk, value); }
+
+    private string _serviceBadge = "—";
+    public string ServiceBadge { get => _serviceBadge; private set => Set(ref _serviceBadge, value); }
+    private bool _serviceOk;
+    public bool ServiceOk { get => _serviceOk; private set => Set(ref _serviceOk, value); }
+
+    private string _autoFindResult = "";
+    public string AutoFindResult { get => _autoFindResult; private set => Set(ref _autoFindResult, value); }
+
+    // ---- Basit ayarlar ----
+    public IReadOnlyList<Preset> Presets => PresetCatalog.All;
+
+    private Preset _selectedPreset = PresetCatalog.All[0];
+    public Preset SelectedPreset
+    {
+        get => _selectedPreset;
+        set { if (value is not null && Set(ref _selectedPreset, value)) OnSettingsChanged(); }
+    }
+
+    private bool _scopeListed;
+    public bool ScopeListed
+    {
+        get => _scopeListed;
+        set
+        {
+            if (!Set(ref _scopeListed, value)) return;
+            OnPropertyChanged(nameof(ScopeAll));
+            OnSettingsChanged();
+        }
+    }
+
+    public bool ScopeAll
+    {
+        get => !_scopeListed;
+        set => ScopeListed = !value;
+    }
+
+    public ObservableCollection<SelectableOption> Groups { get; }
+
+    private string _userDomainsText = "";
+    public string UserDomainsText
+    {
+        get => _userDomainsText;
+        set { if (Set(ref _userDomainsText, value)) OnSettingsChanged(); }
+    }
+
+    public ObservableCollection<string> InvalidDomains { get; } = [];
+
+    private bool _autoStart;
+    public bool AutoStart { get => _autoStart; set { if (Set(ref _autoStart, value)) OnSettingsChanged(); } }
+
+    private bool _dnsCrypt;
+    public bool DnsCrypt { get => _dnsCrypt; set { if (Set(ref _dnsCrypt, value)) OnSettingsChanged(); } }
+
+    private bool _quic;
+    public bool Quic { get => _quic; set { if (Set(ref _quic, value)) OnSettingsChanged(); } }
+
+    // ---- Gelişmiş ----
+    private bool _useCustom;
+    public bool UseCustom { get => _useCustom; set { if (Set(ref _useCustom, value)) OnAdvancedChanged(); } }
+
+    public ObservableCollection<SelectableOption> Methods { get; }
+    public ObservableCollection<SelectableOption> Foolings { get; }
+
+    private string _splitPos = "";
+    public string SplitPos { get => _splitPos; set { if (Set(ref _splitPos, value)) OnAdvancedChanged(); } }
+
+    private string _ttl = "";
+    public string Ttl { get => _ttl; set { if (Set(ref _ttl, value)) OnAdvancedChanged(); } }
+
+    private string _autoTtl = "";
+    public string AutoTtl { get => _autoTtl; set { if (Set(ref _autoTtl, value)) OnAdvancedChanged(); } }
+
+    private string _repeats = "";
+    public string Repeats { get => _repeats; set { if (Set(ref _repeats, value)) OnAdvancedChanged(); } }
+
+    private int? _splitSeqOvl;
+
+    private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+    public string MethodError => _errors.GetValueOrDefault(CustomStrategyForm.MethodField, "");
+    public string SplitPosError => _errors.GetValueOrDefault(CustomStrategyForm.SplitPosField, "");
+    public string TtlError => _errors.GetValueOrDefault(CustomStrategyForm.TtlField, "");
+    public string AutoTtlError => _errors.GetValueOrDefault(CustomStrategyForm.AutoTtlField, "");
+    public string FoolingError => _errors.GetValueOrDefault(CustomStrategyForm.FoolingField, "");
+    public string RepeatsError => _errors.GetValueOrDefault(CustomStrategyForm.RepeatsField, "");
+
+    private string _preview = "";
+    public string Preview { get => _preview; private set => Set(ref _preview, value); }
+
+    private bool _previewOk = true;
+    public bool PreviewOk { get => _previewOk; private set => Set(ref _previewOk, value); }
+
+    // ---- Komutlar ----
+    public ICommand InstallCommand { get; }
+    public ICommand ApplyCommand { get; }
+    public ICommand ToggleRunCommand { get; }
+    public ICommand AutoFindCommand { get; }
+    public ICommand UninstallCommand { get; }
+    public ICommand RefreshCommand { get; }
+    public ICommand ElevateCommand { get; }
+    public ICommand ClearLogCommand { get; }
+
+    // =====================================================================
+
+    public async Task InitializeAsync()
+    {
+        _log.Write(_svc.DryRun
+            ? $"Deneme modu: sisteme dokunulmuyor. Dosyalar {_svc.Paths.Root} altına yazılır."
+            : "Zapret GUI açıldı.");
+        if (NeedsElevation) _log.Write("Yönetici izni yok: sistem düğmeleri pasif.", LogKind.Error);
+
+        await RunAsync("Ayarlar okunuyor…", async () =>
+        {
+            AppSettings s;
+            try { s = await Task.Run(() => SettingsStore.Load(_svc.Paths.SettingsFile)); }
+            catch (SettingsCorruptException e)
+            {
+                _log.Write(e.ToString(), LogKind.Error);
+                MessageBox.Show(e.Message + "\nVarsayılan ayarlarla devam ediliyor.", "Zapret GUI",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                s = new AppSettings();
+            }
+            LoadSettings(s);
+        });
+    }
+
+    private void LoadSettings(AppSettings s)
+    {
+        _loading = true;
+        try
+        {
+            SelectedPreset = PresetCatalog.All.FirstOrDefault(p => p.Id == s.PresetId) ?? PresetCatalog.All[0];
+            ScopeListed = s.Scope == Scope.ListedOnly;
+            foreach (var g in Groups) g.Load(s.Groups.Contains(Enum.Parse<SiteGroup>(g.Value)));
+            UserDomainsText = string.Join(Environment.NewLine, s.UserDomains);
+            AutoStart = s.AutoStart;
+            DnsCrypt = s.DnsCrypt;
+            Quic = s.Quic;
+
+            var form = s.Custom is { } c ? CustomStrategyForm.From(c) : CustomStrategyForm.From(new CustomStrategy(SelectedPreset.Method,
+                SelectedPreset.SplitPos, SelectedPreset.SplitSeqOvl, SelectedPreset.Ttl, SelectedPreset.AutoTtl, SelectedPreset.Fooling, SelectedPreset.Repeats));
+            foreach (var m in Methods) m.Load(form.Methods.Contains(m.Value));
+            foreach (var f in Foolings) f.Load(form.Fooling.Contains(f.Value));
+            SplitPos = form.SplitPos;
+            Ttl = form.Ttl;
+            AutoTtl = form.AutoTtl;
+            Repeats = form.Repeats;
+            _splitSeqOvl = form.SplitSeqOvl;
+            UseCustom = s.Custom is not null;
+        }
+        finally { _loading = false; }
+        OnAdvancedChanged();
+    }
+
+    private void OnSettingsChanged()
+    {
+        if (_loading) return;
+        UpdateInvalidDomains();
+        UpdatePreview();
+    }
+
+    private void OnAdvancedChanged()
+    {
+        if (_loading) return;
+        _errors = UseCustom ? Form().Parse().Errors : new Dictionary<string, string>();
+        foreach (var n in new[] { nameof(MethodError), nameof(SplitPosError), nameof(TtlError), nameof(AutoTtlError), nameof(FoolingError), nameof(RepeatsError) })
+            OnPropertyChanged(n);
+        OnSettingsChanged();
+    }
+
+    private CustomStrategyForm Form() => new()
+    {
+        Methods = Methods.Where(m => m.IsSelected).Select(m => m.Value).ToList(),
+        SplitPos = SplitPos,
+        Ttl = Ttl,
+        AutoTtl = AutoTtl,
+        Fooling = Foolings.Where(f => f.IsSelected).Select(f => f.Value).ToList(),
+        Repeats = Repeats,
+        SplitSeqOvl = _splitSeqOvl,
+    };
+
+    private IEnumerable<string> DomainLines() =>
+        UserDomainsText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
+
+    private void UpdateInvalidDomains()
+    {
+        InvalidDomains.Clear();
+        foreach (var l in DomainLines().Where(l => ListWriter.NormalizeDomain(l) is null)) InvalidDomains.Add(l);
+    }
+
+    private void UpdatePreview()
+    {
+        var s = BuildSettings(out var error);
+        if (s is null)
+        {
+            Preview = error;
+            PreviewOk = false;
+            return;
+        }
+        try
+        {
+            Preview = "winws.exe " + string.Join(" ", ArgumentBuilder.Build(s, PresetCatalog.Get(s.PresetId), _svc.Paths));
+            PreviewOk = true;
+        }
+        catch (ArgumentException e)
+        {
+            Preview = e.Message;
+            PreviewOk = false;
+        }
+    }
+
+    /// <summary>Formdaki değerlerden ayar üretir; Gelişmiş alanlarda hata varsa null döner.</summary>
+    private AppSettings? BuildSettings(out string error)
+    {
+        error = "";
+        CustomStrategy? custom = null;
+        if (UseCustom)
+        {
+            var r = Form().Parse();
+            if (r.Strategy is null)
+            {
+                error = "Gelişmiş sekmedeki hatalı alanları düzeltin.";
+                return null;
+            }
+            custom = r.Strategy;
+        }
+        return new AppSettings
+        {
+            PresetId = SelectedPreset.Id,
+            Scope = ScopeListed ? Scope.ListedOnly : Scope.AllSites,
+            Groups = [.. Groups.Where(g => g.IsSelected).Select(g => Enum.Parse<SiteGroup>(g.Value))],
+            UserDomains = [.. DomainLines().Select(ListWriter.NormalizeDomain).Where(d => d is not null).Select(d => d!).Distinct()],
+            AutoStart = AutoStart,
+            DnsCrypt = DnsCrypt,
+            Quic = Quic,
+            Custom = custom,
+        };
+    }
+
+    private AppSettings? SettingsOrWarn()
+    {
+        var s = BuildSettings(out var error);
+        if (s is null)
+            MessageBox.Show(error, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+        return s;
+    }
+
+    // ---- İşlemler ----
+
+    private async Task RunAsync(string busyText, Func<Task> op)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        BusyText = busyText;
+        try { await op(); }
+        catch (Exception e)
+        {
+            _log.Write("Hata: " + e, LogKind.Error);
+            MessageBox.Show(Friendly(e), "Zapret GUI · Hata", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            await RefreshStatusAsync();
+            IsBusy = false;
+            BusyText = "";
+        }
+    }
+
+    private static string Friendly(Exception e) => e switch
+    {
+        ConflictException c => "Başka bir WinDivert aracı çalışıyor: " + string.Join(", ", c.Services) +
+            ".\nÖnce o programı kapatın ya da kaldırın; Zapret GUI onu silmez.",
+        DefenderException => "Windows Defender istisnası eklenemedi ya da doğrulanamadı. Kurulum durduruldu; " +
+            "yapılan adımları Tamamen kaldır ile geri alabilirsiniz.",
+        HashMismatchException h => $"İndirilen dosya doğrulanamadı ({h.Name}). Güvenlik için kurulum durduruldu.",
+        HttpRequestException => "İndirme başarısız oldu. İnternet bağlantınızı denetleyip yeniden deneyin.",
+        InstallException => e.Message,
+        OperationCanceledException => "İşlem iptal edildi.",
+        _ => "Beklenmeyen hata: " + e.Message + "\nAyrıntı Kayıt panelinde.",
+    };
+
+    private async Task RefreshStatusAsync()
+    {
+        try
+        {
+            var (st, custom) = await Task.Run(() =>
+            {
+                var file = _svc.Paths.SettingsFile;
+                return (_svc.Installer.Status(), System.IO.File.Exists(file) && SettingsStore.Load(file).Custom is not null);
+            });
+            HasJournal = _svc.Journal.Entries.Count > 0;
+            ApplyStatus(st, custom);
+        }
+        catch (Exception e)
+        {
+            _log.Write("Durum okunamadı: " + e.Message, LogKind.Error);
+            HasJournal = _svc.Journal.Entries.Count > 0;
+            Status = StatusKind.Unknown;
+            StatusTitle = "Durum okunamadı";
+            StatusDetail = e.Message;
+            StatusGlyph = "";
+            StatusColor = Amber;
+        }
+    }
+
+    private void ApplyStatus(InstallStatus st, bool custom)
+    {
+        IsInstalled = st.Installed;
+        IsRunning = st.ServiceState == "RUNNING";
+
+        if (!st.Installed)
+        {
+            Status = StatusKind.NotInstalled;
+            StatusTitle = "Kurulu değil";
+            StatusDetail = HasJournal
+                ? "Yarım kalmış bir kurulum var. Kur ile tamamlayın ya da Tamamen kaldır ile geri alın."
+                : "Başlamak için Kur'a basın. Sonra hazır ayarı Otomatik bul ile seçebilirsiniz.";
+            StatusGlyph = "";
+            StatusColor = Gray;
+        }
+        else if (IsRunning)
+        {
+            var name = custom ? "Özel" : PresetName(st.PresetId);
+            Status = StatusKind.Running;
+            StatusTitle = $"Çalışıyor · Ayar: {name}";
+            StatusDetail = "zapret servisi arka planda çalışıyor; seçili siteler açık olmalı.";
+            StatusGlyph = "";
+            StatusColor = Green;
+        }
+        else
+        {
+            Status = StatusKind.Stopped;
+            StatusTitle = "Durduruldu";
+            StatusDetail = st.ServiceState is null
+                ? "Kurulum tamamlanmadı. Uygula ya da Tamamen kaldır'ı kullanın."
+                : "Servis durdu. Başlat'a basın ya da Uygula ya da Tamamen kaldır'ı kullanın.";
+            StatusGlyph = "";
+            StatusColor = Amber;
+        }
+
+        DnsOk = st.DnsCryptRunning;
+        DnsBadge = st.DnsCryptRunning ? "Şifreli" : "Normal";
+        DefenderOk = st.DefenderExcluded;
+        DefenderBadge = st.DefenderExcluded ? "İstisna var" : "İstisna yok";
+        ServiceOk = IsRunning;
+        ServiceBadge = st.ServiceState switch
+        {
+            "RUNNING" => "Çalışıyor",
+            "STOPPED" => "Durdu",
+            null => "Yok",
+            var other => other,
+        };
+    }
+
+    private static string PresetName(string? id) =>
+        PresetCatalog.All.FirstOrDefault(p => p.Id == id)?.Name ?? id ?? "?";
+
+    private Task InstallAsync()
+    {
+        var s = SettingsOrWarn();
+        if (s is null) return Task.CompletedTask;
+        return RunAsync("Kuruluyor…", async () =>
+        {
+            _log.Write("Kurulum başlıyor.");
+            await Task.Run(() => _svc.Installer.InstallAsync(s, _log.Progress(), CancellationToken.None));
+            _log.Write("Kurulum tamamlandı.", LogKind.Success);
+        });
+    }
+
+    private Task ApplyAsync()
+    {
+        var s = SettingsOrWarn();
+        if (s is null) return Task.CompletedTask;
+        return RunAsync("Uygulanıyor…", async () =>
+        {
+            _log.Write("Ayarlar uygulanıyor.");
+            await Task.Run(() => _svc.Installer.ApplyAsync(s, _log.Progress(), CancellationToken.None));
+            _log.Write("Ayarlar uygulandı.", LogKind.Success);
+        });
+    }
+
+    private Task ToggleRunAsync()
+    {
+        var stop = IsRunning;
+        return RunAsync(stop ? "Durduruluyor…" : "Başlatılıyor…", async () =>
+        {
+            _log.Write(stop ? "Servis durduruluyor." : "Servis başlatılıyor.");
+            await Task.Run(stop ? _svc.Installer.Stop : _svc.Installer.Start);
+        });
+    }
+
+    private Task AutoFindAsync()
+    {
+        var s = SettingsOrWarn();
+        if (s is null) return Task.CompletedTask;
+        if (!_svc.DryRun && !System.IO.File.Exists(_svc.Paths.WinwsExe))
+        {
+            MessageBox.Show("Otomatik bul için önce Kur'u kullanın.", "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Information);
+            return Task.CompletedTask;
+        }
+        // Özel yöntem her hazır ayarı ezer; denemeler hazır ayarlarla yapılır.
+        s.Custom = null;
+        var installed = IsInstalled;
+
+        return RunAsync("Otomatik bulunuyor…", async () =>
+        {
+            AutoFindResult = "";
+            _log.Write("Otomatik bul başlıyor.");
+            if (installed)
+            {
+                _log.Write("Denemeler için servis durduruluyor.");
+                await Task.Run(_svc.Installer.Stop);
+            }
+
+            Core.Probe.AutoFindResult r;
+            try { r = await Task.Run(() => _svc.Finder.FindAsync(s, _svc.Paths, _log.Progress(), CancellationToken.None)); }
+            catch
+            {
+                if (installed) await Task.Run(_svc.Installer.Start);
+                throw;
+            }
+
+            if (r.Total == 0 || r.Passed <= 0)
+            {
+                AutoFindResult = r.Total == 0 ? "Engel bulunamadı" : $"Hiçbir hazır ayar işe yaramadı (0/{r.Total})";
+                _log.Write(AutoFindResult + "; ayar değiştirilmedi.");
+                if (installed) await Task.Run(_svc.Installer.Start);
+                return;
+            }
+
+            var preset = PresetCatalog.Get(r.PresetId);
+            AutoFindResult = $"{preset.Name} · {r.Passed}/{r.Total} site açıldı";
+            _log.Write("Bulunan ayar: " + AutoFindResult, LogKind.Success);
+            s.PresetId = preset.Id;
+            _loading = true;
+            try { SelectedPreset = preset; UseCustom = false; }
+            finally { _loading = false; }
+            OnAdvancedChanged();
+
+            if (installed)
+            {
+                await Task.Run(() => _svc.Installer.ApplyAsync(s, _log.Progress(), CancellationToken.None));
+                _log.Write("Bulunan ayar uygulandı.", LogKind.Success);
+            }
+            else
+            {
+                await Task.Run(() => SettingsStore.Save(_svc.Paths.SettingsFile, s));
+                _log.Write("Ayar kaydedildi; Kur'a basınca kullanılacak.");
+            }
+        });
+    }
+
+    private Task UninstallAsync()
+    {
+        var steps = _svc.Journal.Entries.Reverse().Select(Explanations.UndoStep).ToList();
+        if (steps.Count == 0) return Task.CompletedTask;
+        var answer = MessageBox.Show(
+            "Şunlar geri alınacak:\n\n• " + string.Join("\n• ", steps) + "\n\nDevam edilsin mi?",
+            "Tamamen kaldır", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return Task.CompletedTask;
+
+        return RunAsync("Kaldırılıyor…", async () =>
+        {
+            _log.Write("Tamamen kaldırma başlıyor.");
+            var report = await Task.Run(_svc.Installer.Uninstall);
+            foreach (var d in report.Done) _log.Write(d, LogKind.Success);
+            foreach (var f in report.Failed) _log.Write(f, LogKind.Error);
+
+            var text = "Geri alınanlar:\n" + (report.Done.Count > 0 ? "• " + string.Join("\n• ", report.Done) : "(yok)");
+            if (report.Failed.Count > 0) text += "\n\nGeri alınamayanlar:\n• " + string.Join("\n• ", report.Failed);
+            MessageBox.Show(text, "Tamamen kaldır", MessageBoxButton.OK,
+                report.Failed.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        });
+    }
+
+    private void Elevate()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { Verb = "runas", UseShellExecute = true });
+            Application.Current.Shutdown();
+        }
+        catch (Win32Exception)
+        {
+            _log.Write("Yönetici izni verilmedi.", LogKind.Error);
+        }
+    }
+}

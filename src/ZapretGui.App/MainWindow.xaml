@@ -1,0 +1,690 @@
+<Window x:Class="ZapretGui.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:ZapretGui.App.ViewModels"
+        xmlns:help="clr-namespace:ZapretGui.App.Help"
+        xmlns:inf="clr-namespace:ZapretGui.App.Infrastructure"
+        Title="{Binding WindowTitle}" Width="1100" Height="820" MinWidth="920" MinHeight="660"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13.5"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+
+    <Window.Resources>
+        <inf:BoolToVisibilityConverter x:Key="Vis" />
+        <inf:TextToVisibilityConverter x:Key="TextVis" />
+
+        <!-- Bir ayar satırının başlığı ve ⓘ simgesi -->
+        <Style x:Key="FieldHeader" TargetType="StackPanel">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="Margin" Value="0,0,0,7" />
+        </Style>
+
+        <DataTemplate x:Key="ChipTemplate" DataType="{x:Type vm:SelectableOption}">
+            <CheckBox Style="{StaticResource Chip}" Content="{Binding Label}" IsChecked="{Binding IsSelected}" />
+        </DataTemplate>
+
+        <ItemsPanelTemplate x:Key="WrapPanelTemplate">
+            <WrapPanel />
+        </ItemsPanelTemplate>
+    </Window.Resources>
+
+    <Grid Margin="24,18,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="200" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== Başlık ===== -->
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="46" Height="46" CornerRadius="12">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#22C55E" Offset="0" />
+                        <GradientStop Color="#0EA5E9" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="24" Foreground="#0F172A" HorizontalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Zapret GUI" Style="{StaticResource H1}" />
+                <TextBlock Text="Engellenen sitelere erişim için zapret ve şifreli DNS yöneticisi" Style="{StaticResource Hint}" Margin="0,1,0,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center"
+                            Visibility="{Binding IsBusy, Converter={StaticResource Vis}}">
+                    <Grid Width="20" Height="20" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <RotateTransform x:Name="SpinnerRotate" />
+                        </Grid.RenderTransform>
+                        <Grid.Triggers>
+                            <EventTrigger RoutedEvent="Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="SpinnerRotate" Storyboard.TargetProperty="Angle"
+                                                         From="0" To="360" Duration="0:0:0.9" RepeatBehavior="Forever" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </Grid.Triggers>
+                        <Ellipse Stroke="#334155" StrokeThickness="2.5" />
+                        <Ellipse Stroke="{StaticResource GreenBrush}" StrokeThickness="2.5" StrokeDashArray="3.2 100" StrokeDashCap="Round" />
+                    </Grid>
+                    <TextBlock Text="{Binding BusyText}" Foreground="{StaticResource MutedBrush}" Margin="9,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Background="{StaticResource PurpleSoftBrush}" BorderBrush="{StaticResource PurpleBrush}" BorderThickness="1"
+                        CornerRadius="14" Padding="12,6" Visibility="{Binding IsDryRun, Converter={StaticResource Vis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7C1;" FontSize="13" Foreground="#C4B5FD" />
+                        <TextBlock Text="DENEME MODU — sisteme dokunulmuyor" Foreground="#DDD6FE" FontWeight="SemiBold" Margin="8,0,0,0" FontSize="12.5" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== Yönetici uyarı bandı ===== -->
+        <Border Grid.Row="1" Background="{StaticResource AmberSoftBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1"
+                CornerRadius="12" Padding="16,12" Margin="0,0,0,14"
+                Visibility="{Binding NeedsElevation, Converter={StaticResource Vis}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="22" Foreground="{StaticResource AmberBrush}" />
+                <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
+                    <TextBlock Text="Yönetici izni gerekli" FontWeight="SemiBold" Foreground="#FDE68A" />
+                    <TextBlock Text="Kurulum, servis ve DNS işlemleri yönetici izni ister. O zamana kadar sistem düğmeleri pasif."
+                               Style="{StaticResource Hint}" Foreground="#FCD34D" Margin="0,2,0,0" />
+                </StackPanel>
+                <Button Grid.Column="2" Style="{StaticResource WarningButton}" Command="{Binding ElevateCommand}" AutomationProperties.Name="Yönetici olarak yeniden başlat">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7EF;" FontSize="14" />
+                        <TextBlock Text="Yönetici olarak yeniden başlat" Margin="8,0,0,0" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- ===== Sekmeler ===== -->
+        <TabControl Grid.Row="2" Style="{StaticResource NavTabs}">
+
+            <!-- ===== Ana ===== -->
+            <TabItem AutomationProperties.Name="Ana">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE80F;" FontSize="14" />
+                        <TextBlock Text="Ana" Margin="8,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- Durum kartı -->
+                        <Border x:Name="StatusCard" Style="{StaticResource Card}" Padding="22" BorderBrush="{DynamicResource StatusBrush}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="76" Height="76">
+                                    <Ellipse Fill="{DynamicResource StatusBrush}" Opacity="0.15" RenderTransformOrigin="0.5,0.5">
+                                        <Ellipse.RenderTransform>
+                                            <ScaleTransform x:Name="HaloScale" />
+                                        </Ellipse.RenderTransform>
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="{x:Static vm:StatusKind.Running}">
+                                                        <DataTrigger.EnterActions>
+                                                            <BeginStoryboard x:Name="Pulse">
+                                                                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.12" To="0.32" Duration="0:0:1.4" />
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </DataTrigger.EnterActions>
+                                                        <DataTrigger.ExitActions>
+                                                            <StopStoryboard BeginStoryboardName="Pulse" />
+                                                        </DataTrigger.ExitActions>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <Ellipse Width="54" Height="54" Fill="{StaticResource BgBrush}" Stroke="{DynamicResource StatusBrush}" StrokeThickness="2" />
+                                    <TextBlock Style="{StaticResource Icon}" Text="{Binding StatusGlyph}" FontSize="24"
+                                               Foreground="{DynamicResource StatusBrush}" HorizontalAlignment="Center" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="DURUM" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock Text="{Binding StatusTitle}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource StatusBrush}" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding StatusDetail}" Style="{StaticResource Hint}" FontSize="13" />
+                                </StackPanel>
+                                <Button Grid.Column="2" Style="{StaticResource GhostButton}" VerticalAlignment="Top"
+                                        Command="{Binding RefreshCommand}" AutomationProperties.Name="Yenile" ToolTip="Durumu yeniden oku">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;" FontSize="13" />
+                                        <TextBlock Text="Yenile" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- Rozetler -->
+                        <UniformGrid Columns="3" Margin="-6,12,-6,0">
+                            <Border Style="{StaticResource Badge}" Margin="6,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Foreground="{StaticResource BlueBrush}" />
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                        <TextBlock Text="DNS" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Text="{Binding DnsBadge}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <Ellipse Grid.Column="2" Width="9" Height="9">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{StaticResource GrayBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DnsOk}" Value="True">
+                                                        <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource Badge}" Margin="6,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" Foreground="{StaticResource PurpleBrush}" />
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                        <TextBlock Text="Defender" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Text="{Binding DefenderBadge}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <Ellipse Grid.Column="2" Width="9" Height="9">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{StaticResource GrayBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DefenderOk}" Value="True">
+                                                        <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource Badge}" Margin="6,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Foreground="{StaticResource AmberBrush}" />
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                        <TextBlock Text="Servis (zapretgui)" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Text="{Binding ServiceBadge}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <Ellipse Grid.Column="2" Width="9" Height="9">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{StaticResource GrayBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ServiceOk}" Value="True">
+                                                        <Setter Property="Fill" Value="{StaticResource GreenBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- İşlemler -->
+                        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="İşlemler" Style="{StaticResource H2}" />
+                                <TextBlock Text="Ayarlar sekmesinde yaptığın değişiklikler Uygula'ya basınca servise yazılır." Style="{StaticResource Hint}" />
+                                <WrapPanel Margin="0,14,0,0">
+                                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding InstallCommand}" AutomationProperties.Name="Kur" Margin="0,0,10,10"
+                                            Visibility="{Binding IsInstalled, Converter={StaticResource Vis}, ConverterParameter=Invert}"
+                                            ToolTip="zapret ve dnscrypt-proxy'yi indirip servis olarak kurar.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="14" />
+                                            <TextBlock Text="Kur" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding ApplyCommand}" AutomationProperties.Name="Uygula" Margin="0,0,10,10"
+                                            ToolTip="Ayarlar sekmesindeki seçimleri servise yazar ve yeniden başlatır.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8FB;" FontSize="14" />
+                                            <TextBlock Text="Uygula" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource BaseButton}" Command="{Binding ToggleRunCommand}" AutomationProperties.Name="{Binding ToggleRunText}" Margin="0,0,10,10">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock FontSize="14">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                        <Setter Property="Text" Value="&#xE768;" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                                <Setter Property="Text" Value="&#xE769;" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding ToggleRunText}" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource BaseButton}" Command="{Binding AutoFindCommand}" AutomationProperties.Name="Otomatik bul" Margin="0,0,10,10"
+                                            ToolTip="Hazır ayarları sırayla dener ve en çok siteyi açanı seçer.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="14" Foreground="{StaticResource BlueBrush}" />
+                                            <TextBlock Text="Otomatik bul" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource DangerButton}" Command="{Binding UninstallCommand}" AutomationProperties.Name="Tamamen kaldır" Margin="0,0,10,10"
+                                            ToolTip="Kaydedilen her değişikliği geri alır: servisler, DNS, Defender istisnası ve klasör.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="14" />
+                                            <TextBlock Text="Tamamen kaldır" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                                <Border Background="{StaticResource BlueSoftBrush}" CornerRadius="10" Padding="12,9" Margin="0,4,0,0"
+                                        HorizontalAlignment="Left" Visibility="{Binding AutoFindResult, Converter={StaticResource TextVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="13" Foreground="{StaticResource BlueBrush}" />
+                                        <TextBlock Text="Otomatik bul sonucu: " Margin="8,0,0,0" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Text="{Binding AutoFindResult}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Ayarlar ===== -->
+            <TabItem AutomationProperties.Name="Ayarlar">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="14" />
+                        <TextBlock Text="Ayarlar" Margin="8,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
+                <TabControl Style="{StaticResource NavTabs}">
+
+                    <!-- Basit -->
+                    <TabItem Header="Basit">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <Grid Margin="0,0,6,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel>
+                                    <Border Style="{StaticResource Card}">
+                                        <StackPanel>
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8B1;" Foreground="{StaticResource GreenBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Text="Hazır ayar" Style="{StaticResource Label}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{x:Static help:Explanations.Preset}" Style="{StaticResource Hint}" Margin="0,0,0,9" />
+                                            <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" DisplayMemberPath="Name" />
+                                            <TextBlock Text="{Binding SelectedPreset.Description}" Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                                        <StackPanel>
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE71C;" Foreground="{StaticResource BlueBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Text="Hangi sitelere uygulansın" Style="{StaticResource Label}" />
+                                            </StackPanel>
+                                            <RadioButton Style="{StaticResource OptionCard}" GroupName="Scope" IsChecked="{Binding ScopeListed}" Margin="0,2,0,8">
+                                                <StackPanel>
+                                                    <TextBlock Text="Yalnız listedekiler (önerilen)" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{x:Static help:Explanations.ScopeListed}" Style="{StaticResource Hint}" />
+                                                </StackPanel>
+                                            </RadioButton>
+                                            <RadioButton Style="{StaticResource OptionCard}" GroupName="Scope" IsChecked="{Binding ScopeAll}">
+                                                <StackPanel>
+                                                    <TextBlock Text="Tüm siteler" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{x:Static help:Explanations.ScopeAll}" Style="{StaticResource Hint}" />
+                                                </StackPanel>
+                                            </RadioButton>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                                        <StackPanel>
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE90F;" Foreground="{StaticResource AmberBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Text="Seçenekler" Style="{StaticResource Label}" />
+                                            </StackPanel>
+                                            <Grid Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="Windows açılınca çalışsın" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{x:Static help:Explanations.AutoStart}" Style="{StaticResource Hint}" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding AutoStart}" Margin="12,0,0,0" />
+                                            </Grid>
+                                            <Grid Margin="0,14,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="Şifreli DNS (dnscrypt-proxy)" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{x:Static help:Explanations.DnsCrypt}" Style="{StaticResource Hint}" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding DnsCrypt}" Margin="12,0,0,0" />
+                                            </Grid>
+                                            <Grid Margin="0,14,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="QUIC (UDP 443)" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{x:Static help:Explanations.Quic}" Style="{StaticResource Hint}" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Quic}" Margin="12,0,0,0" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <Border Style="{StaticResource Card}">
+                                        <StackPanel>
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Foreground="{StaticResource PurpleBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Text="Site grupları" Style="{StaticResource Label}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{x:Static help:Explanations.Groups}" Style="{StaticResource Hint}" Margin="0,0,0,10" />
+                                            <ItemsControl ItemsSource="{Binding Groups}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Columns="2" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:SelectableOption}">
+                                                        <CheckBox Style="{StaticResource Check}" Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,5" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                                        <StackPanel>
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" Foreground="{StaticResource BlueBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Text="Kendi sitelerim" Style="{StaticResource Label}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{x:Static help:Explanations.UserDomains}" Style="{StaticResource Hint}" Margin="0,0,0,9" />
+                                            <TextBox Text="{Binding UserDomainsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                                     Height="120" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto"
+                                                     FontFamily="{StaticResource MonoFont}" FontSize="12.5" />
+                                            <StackPanel Margin="0,8,0,0">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding InvalidDomains.Count}" Value="0">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <TextBlock Text="Geçersiz satırlar (listeye eklenmez):" Style="{StaticResource Error}" FontWeight="SemiBold" />
+                                                <ItemsControl ItemsSource="{Binding InvalidDomains}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Style="{StaticResource Error}" Margin="0,2,0,0" FontFamily="{StaticResource MonoFont}">
+                                                                <Run Text="✕ " /><Run Text="{Binding Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Gelişmiş -->
+                    <TabItem Header="Gelişmiş">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,6,0">
+                                <Border Style="{StaticResource Card}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE943;" FontSize="20" Foreground="{StaticResource AmberBrush}" />
+                                        <StackPanel Grid.Column="1" Margin="12,0">
+                                            <TextBlock Text="Özel yöntem kullan" Style="{StaticResource Label}" />
+                                            <TextBlock Text="{x:Static help:Explanations.UseCustom}" Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding UseCustom}" />
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Margin="0,14,0,0"
+                                        Visibility="{Binding UseCustom, Converter={StaticResource Vis}}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <!-- Yöntem -->
+                                        <StackPanel Grid.ColumnSpan="3">
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Text="Yöntem" Style="{StaticResource Label}" />
+                                                <TextBlock Text=" (--dpi-desync)" Style="{StaticResource Hint}" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource InfoIcon}" ToolTip="{x:Static help:Explanations.Method}" />
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Methods}" ItemTemplate="{StaticResource ChipTemplate}" ItemsPanel="{StaticResource WrapPanelTemplate}" />
+                                            <TextBlock Text="{Binding MethodError}" Style="{StaticResource Error}" Margin="0,0,0,0"
+                                                       Visibility="{Binding MethodError, Converter={StaticResource TextVis}}" />
+                                        </StackPanel>
+
+                                        <!-- Bölme noktası -->
+                                        <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Text="Bölme noktası" Style="{StaticResource Label}" />
+                                                <TextBlock Text=" (split-pos)" Style="{StaticResource Hint}" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource InfoIcon}" ToolTip="{x:Static help:Explanations.SplitPos}" />
+                                            </StackPanel>
+                                            <TextBox Text="{Binding SplitPos, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" />
+                                            <TextBlock Text="{Binding SplitPosError}" Style="{StaticResource Error}"
+                                                       Visibility="{Binding SplitPosError, Converter={StaticResource TextVis}}" />
+                                        </StackPanel>
+
+                                        <!-- Tekrar -->
+                                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,16,0,0">
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Text="Tekrar" Style="{StaticResource Label}" />
+                                                <TextBlock Text=" (repeats)" Style="{StaticResource Hint}" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource InfoIcon}" ToolTip="{x:Static help:Explanations.Repeats}" />
+                                            </StackPanel>
+                                            <TextBox Text="{Binding Repeats, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" />
+                                            <TextBlock Text="{Binding RepeatsError}" Style="{StaticResource Error}"
+                                                       Visibility="{Binding RepeatsError, Converter={StaticResource TextVis}}" />
+                                        </StackPanel>
+
+                                        <!-- Sahte paketin ömrü -->
+                                        <StackPanel Grid.Row="2" Margin="0,16,0,0">
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Text="Sahte paketin ömrü" Style="{StaticResource Label}" />
+                                                <TextBlock Text=" (ttl / autottl)" Style="{StaticResource Hint}" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource InfoIcon}" ToolTip="{x:Static help:Explanations.Ttl}" />
+                                            </StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="TTL" Style="{StaticResource Hint}" Margin="0,0,0,4" />
+                                                    <TextBox Text="{Binding Ttl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="TTL" FontFamily="{StaticResource MonoFont}" />
+                                                    <TextBlock Text="{Binding TtlError}" Style="{StaticResource Error}"
+                                                               Visibility="{Binding TtlError, Converter={StaticResource TextVis}}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Otomatik TTL" Style="{StaticResource Hint}" Margin="0,0,0,4" />
+                                                    <TextBox Text="{Binding AutoTtl, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" />
+                                                    <TextBlock Text="{Binding AutoTtlError}" Style="{StaticResource Error}"
+                                                               Visibility="{Binding AutoTtlError, Converter={StaticResource TextVis}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- Bozma yöntemi -->
+                                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,16,0,0">
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Text="Bozma yöntemi" Style="{StaticResource Label}" />
+                                                <TextBlock Text=" (fooling)" Style="{StaticResource Hint}" Margin="4,0,0,0" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource InfoIcon}" ToolTip="{x:Static help:Explanations.Fooling}" />
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Foolings}" ItemTemplate="{StaticResource ChipTemplate}" ItemsPanel="{StaticResource WrapPanelTemplate}" Margin="0,20,0,0" />
+                                            <TextBlock Text="{Binding FoolingError}" Style="{StaticResource Error}"
+                                                       Visibility="{Binding FoolingError, Converter={StaticResource TextVis}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Önizleme -->
+                                <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <StackPanel Style="{StaticResource FieldHeader}">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE756;" Foreground="{StaticResource GreenBrush}" Margin="0,0,9,0" />
+                                            <TextBlock Text="Önizleme" Style="{StaticResource Label}" />
+                                        </StackPanel>
+                                        <TextBlock Text="Servise yazılacak tam argüman satırı." Style="{StaticResource Hint}" Margin="0,0,0,9" />
+                                        <TextBox Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                                 FontFamily="{StaticResource MonoFont}" FontSize="12" MinHeight="70">
+                                            <TextBox.Style>
+                                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                    <Setter Property="Foreground" Value="#86EFAC" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PreviewOk}" Value="False">
+                                                            <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBox.Style>
+                                        </TextBox>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </TabItem>
+        </TabControl>
+
+        <!-- ===== Kayıt ===== -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="14,10,8,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Margin="2,0,0,6">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="14" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="Kayıt" Style="{StaticResource Label}" Margin="8,0,0,0" />
+                    </StackPanel>
+                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Command="{Binding ClearLogCommand}" AutomationProperties.Name="Temizle">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
+                            <TextBlock Text="Temizle" Margin="6,0,0,0" FontSize="12.5" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ListBox x:Name="LogList" Grid.Row="1" ItemsSource="{Binding Log}" Background="Transparent" BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter Margin="2,1" />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type inf:LogLine}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="70" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Time}" Foreground="#64748B" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                                <TextBlock x:Name="Msg" Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
+                                           FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextBrush}" />
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.DryRun}">
+                                    <Setter TargetName="Msg" Property="Foreground" Value="#C4B5FD" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.Success}">
+                                    <Setter TargetName="Msg" Property="Foreground" Value="#86EFAC" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.Error}">
+                                    <Setter TargetName="Msg" Property="Foreground" Value="#FCA5A5" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
