@@ -21,7 +21,7 @@ public static class Explanations
     public const string Groups = "İşaretlenen sitelerin alan adları listeye eklenir.";
     public const string UserDomains = "Listeye eklemek istediğin siteler; her satıra bir alan adı yaz.";
     public const string AutoStart = "Açıksa servis Windows her açıldığında kendiliğinden çalışır.";
-    public const string DnsCrypt = "DNS sorgularını şifreler; sağlayıcın hangi siteye girdiğini DNS'ten göremez.";
+    public const string DnsCrypt = "DNS sorgularını şifreler; açıksa Kur, internete bağlı ağ bağdaştırıcılarının DNS'ini 127.0.0.1 (bu bilgisayardaki dnscrypt-proxy) yapar, Tamamen kaldır eski haline döndürür.";
     public const string UseCustom = "Açıksa hazır ayar yerine aşağıdaki alanlarla kendi yöntemini kullanırsın.";
 
     public static string GroupLabel(SiteGroup g) => g switch

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using ZapretGui.App.DryRun;
 using ZapretGui.App.Infrastructure;
@@ -10,16 +11,21 @@ using ZapretGui.Core.SystemOps;
 
 namespace ZapretGui.App;
 
-/// <summary>Gerçek ya da deneme modundaki Core nesneleri.</summary>
-public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ChangeJournal Journal, Installer Installer, AutoFinder Finder)
+/// <summary>
+/// Gerçek ya da deneme modundaki Core nesneleri. <see cref="JournalError"/> doluysa değişiklik kaydı okunamamıştır:
+/// uygulama güvenli modda açılır, sistem düğmeleri pasif olur ve bozuk dosyaya dokunulmaz.
+/// </summary>
+public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystemOps Ops, ChangeJournal Journal, Installer Installer,
+    AutoFinder Finder, string? JournalError)
 {
     public static AppServices CreateReal(bool isAdmin)
     {
         var paths = Paths.Default;
-        var journal = new ChangeJournal(paths.JournalFile);
         var ops = new WindowsSystemOps(new ProcessRunner(), new RegistryReader());
+        var (journal, error) = OpenJournal(paths);
         var installer = new Installer(paths, ops, new ArtifactFetcher(new HttpClientHandler()), journal);
-        return new AppServices(false, isAdmin, paths, journal, installer, new AutoFinder(new WinwsRunner(paths), new HttpsProbe()));
+        return new AppServices(false, isAdmin, paths, ops, journal, installer,
+            new AutoFinder(new WinwsRunner(paths), new HttpsProbe()), error);
     }
 
     public static AppServices CreateDryRun(bool isAdmin, LogSink log)
@@ -27,10 +33,22 @@ public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ChangeJ
         DryRunPaths.Reset();
         var paths = DryRunPaths.Create();
         Action<string> write = m => log.Write(m, LogKind.DryRun);
-        var journal = new ChangeJournal(paths.JournalFile);
-        var installer = new Installer(paths, new DryRunSystemOps(write), new DryRunFetcher(write), journal);
+        var ops = new DryRunSystemOps(write);
+        var (journal, error) = OpenJournal(paths);
+        var installer = new Installer(paths, ops, new DryRunFetcher(write), journal);
         var network = new DryRunNetwork();
         var finder = new AutoFinder(new DryRunStrategyRunner(network, write), new DryRunProbe(network));
-        return new AppServices(true, isAdmin, paths, journal, installer, finder);
+        return new AppServices(true, isAdmin, paths, ops, journal, installer, finder, error);
+    }
+
+    private static (ChangeJournal Journal, string? Error) OpenJournal(Paths paths)
+    {
+        try { return (new ChangeJournal(paths.JournalFile), null); }
+        catch (JournalCorruptException e)
+        {
+            // Güvenli modda hiçbir işlem çalışmadığı için bu boş kayıt hiç yazılmaz; asıl dosya korunur.
+            var unused = Path.Combine(Path.GetTempPath(), "ZapretGUI-guvenli-mod-" + Guid.NewGuid().ToString("N"), "kullanilmaz.json");
+            return (new ChangeJournal(unused), e.Path);
+        }
     }
 }

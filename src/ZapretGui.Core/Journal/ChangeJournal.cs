@@ -3,6 +3,13 @@ using ZapretGui.Core.SystemOps;
 
 namespace ZapretGui.Core.Journal;
 
+/// <summary>Değişiklik kaydı okunamadı; dosyaya dokunulmaz.</summary>
+public class JournalCorruptException(string path, Exception inner)
+    : Exception($"Değişiklik kaydı bozuk: {path}", inner)
+{
+    public string Path { get; } = path;
+}
+
 public record UndoReport(List<string> Done, List<string> Failed);
 
 public class ChangeJournal
@@ -15,9 +22,21 @@ public class ChangeJournal
     public ChangeJournal(string path)
     {
         _path = path;
-        _entries = File.Exists(path)
-            ? JsonSerializer.Deserialize<List<Change>>(File.ReadAllText(path), Options) ?? new()
-            : new();
+        _entries = File.Exists(path) ? Load(path) : new();
+    }
+
+    private static List<Change> Load(string path)
+    {
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<Change>>(File.ReadAllText(path), Options);
+            if (list is null || list.Any(c => c is null)) throw new JsonException("Boş ya da eksik kayıt.");
+            return list;
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            throw new JournalCorruptException(path, e);
+        }
     }
 
     public IReadOnlyList<Change> Entries => _entries;

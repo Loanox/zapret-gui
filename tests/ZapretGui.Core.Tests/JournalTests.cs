@@ -147,4 +147,21 @@ public class JournalTests : IDisposable
         Assert.False(Directory.Exists(root));
         Assert.Empty(j.Entries);
     }
+
+    [Theory]
+    [InlineData("{ bozuk")]
+    [InlineData("")]
+    [InlineData("[{\"kind\":\"bilinmeyen\"}]")]
+    [InlineData("[null]")]
+    [InlineData("null")]
+    public void Corrupt_journal_is_reported_and_left_untouched(string content)
+    {
+        File.WriteAllText(JournalPath, content);
+
+        var e = Assert.Throws<JournalCorruptException>(() => new ChangeJournal(JournalPath));
+
+        Assert.Equal(JournalPath, e.Path);
+        Assert.Contains(JournalPath, e.Message);
+        Assert.Equal(content, File.ReadAllText(JournalPath));
+    }
 }

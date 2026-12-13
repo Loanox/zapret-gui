@@ -89,8 +89,9 @@
             </StackPanel>
         </Grid>
 
-        <!-- ===== Yönetici uyarı bandı ===== -->
-        <Border Grid.Row="1" Background="{StaticResource AmberSoftBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1"
+        <!-- ===== Uyarı bantları ===== -->
+        <StackPanel Grid.Row="1">
+        <Border Background="{StaticResource AmberSoftBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1"
                 CornerRadius="12" Padding="16,12" Margin="0,0,0,14"
                 Visibility="{Binding NeedsElevation, Converter={StaticResource Vis}}">
             <Grid>
@@ -113,6 +114,17 @@
                 </Button>
             </Grid>
         </Border>
+
+        <Border Background="{StaticResource RedSoftBrush}" BorderBrush="{StaticResource RedBrush}" BorderThickness="1"
+                CornerRadius="12" Padding="16,12" Margin="0,0,0,14"
+                Visibility="{Binding HasJournalError, Converter={StaticResource Vis}}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="22" Foreground="{StaticResource RedBrush}" />
+                <TextBlock Text="{Binding JournalErrorText}" Foreground="#FCA5A5" FontWeight="SemiBold" TextWrapping="Wrap"
+                           VerticalAlignment="Center" Margin="14,0,0,0" />
+            </StackPanel>
+        </Border>
+        </StackPanel>
 
         <!-- ===== Sekmeler ===== -->
         <TabControl Grid.Row="2" Style="{StaticResource NavTabs}">
@@ -268,7 +280,7 @@
                                 <WrapPanel Margin="0,14,0,0">
                                     <Button Style="{StaticResource PrimaryButton}" Command="{Binding InstallCommand}" AutomationProperties.Name="Kur" Margin="0,0,10,10"
                                             Visibility="{Binding IsInstalled, Converter={StaticResource Vis}, ConverterParameter=Invert}"
-                                            ToolTip="zapret ve dnscrypt-proxy'yi indirip servis olarak kurar.">
+                                            ToolTip="zapret ve dnscrypt-proxy'yi indirip servis olarak kurar. Şifreli DNS açıksa ağ bağdaştırıcılarının DNS'i 127.0.0.1 olur (önce onay sorulur); Tamamen kaldır eski DNS'i geri yükler.">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="14" />
                                             <TextBlock Text="Kur" Margin="8,0,0,0" />

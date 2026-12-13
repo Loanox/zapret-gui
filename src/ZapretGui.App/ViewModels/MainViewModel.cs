@@ -9,6 +9,7 @@ using ZapretGui.App.Help;
 using ZapretGui.App.Infrastructure;
 using ZapretGui.Core.Download;
 using ZapretGui.Core.Install;
+using ZapretGui.Core.Journal;
 using ZapretGui.Core.Settings;
 using ZapretGui.Core.Sites;
 using ZapretGui.Core.Strategy;
@@ -49,7 +50,11 @@ public sealed class MainViewModel : ObservableObject
     // ---- Mod ----
     public bool IsDryRun => _svc.DryRun;
     public bool NeedsElevation => !_svc.IsAdmin && !_svc.DryRun;
-    public bool CanUseSystem => _svc.IsAdmin || _svc.DryRun;
+    public bool CanUseSystem => (_svc.IsAdmin || _svc.DryRun) && _svc.JournalError is null;
+    public bool HasJournalError => _svc.JournalError is not null;
+    public string JournalErrorText => _svc.JournalError is { } p
+        ? $"Değişiklik kaydı bozuk: {p}. Dosyaya dokunulmadı; sistem düğmeleri kapalı."
+        : "";
     public string WindowTitle => _svc.DryRun ? "Zapret GUI · DENEME MODU" : "Zapret GUI";
     public ObservableCollection<LogLine> Log => _log.Lines;
 
@@ -216,6 +221,7 @@ public sealed class MainViewModel : ObservableObject
             ? $"Deneme modu: sisteme dokunulmuyor. Dosyalar {_svc.Paths.Root} altına yazılır."
             : "Zapret GUI açıldı.");
         if (NeedsElevation) _log.Write("Yönetici izni yok: sistem düğmeleri pasif.", LogKind.Error);
+        if (HasJournalError) _log.Write(JournalErrorText, LogKind.Error);
 
         await RunAsync("Ayarlar okunuyor…", async () =>
         {
@@ -389,6 +395,16 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task RefreshStatusAsync()
     {
+        if (_svc.JournalError is { } bad)
+        {
+            // Kayıt okunamadığı için kurulu olup olmadığı bilinemez; durum tahmin edilmez.
+            Status = StatusKind.Unknown;
+            StatusTitle = "Değişiklik kaydı bozuk";
+            StatusDetail = $"{bad} okunamadı. Dosya silinmedi; düzeltilene kadar işlemler kapalı.";
+            StatusGlyph = "\uE7BA";
+            StatusColor = Amber;
+            return;
+        }
         try
         {
             var (st, custom) = await Task.Run(() =>
@@ -469,6 +485,7 @@ public sealed class MainViewModel : ObservableObject
         if (s is null) return Task.CompletedTask;
         return RunAsync("Kuruluyor…", async () =>
         {
+            if (!await ConfirmDnsChangeAsync(s)) return;
             _log.Write("Kurulum başlıyor.");
             await Task.Run(() => _svc.Installer.InstallAsync(s, _log.Progress(), CancellationToken.None));
             _log.Write("Kurulum tamamlandı.", LogKind.Success);
@@ -481,6 +498,7 @@ public sealed class MainViewModel : ObservableObject
         if (s is null) return Task.CompletedTask;
         return RunAsync("Uygulanıyor…", async () =>
         {
+            if (!await ConfirmDnsChangeAsync(s)) return;
             _log.Write("Ayarlar uygulanıyor.");
             await Task.Run(() => _svc.Installer.ApplyAsync(s, _log.Progress(), CancellationToken.None));
             _log.Write("Ayarlar uygulandı.", LogKind.Success);
@@ -513,6 +531,7 @@ public sealed class MainViewModel : ObservableObject
         return RunAsync("Otomatik bulunuyor…", async () =>
         {
             AutoFindResult = "";
+            if (installed && !await ConfirmDnsChangeAsync(s)) return;
             _log.Write("Otomatik bul başlıyor.");
             if (installed)
             {
@@ -541,6 +560,7 @@ public sealed class MainViewModel : ObservableObject
             _log.Write("Bulunan ayar: " + AutoFindResult, LogKind.Success);
             s.PresetId = preset.Id;
             _loading = true;
+            if (UseCustom) _log.Write("Özel yöntem kapatıldı; bulunan hazır ayar kullanılacak. Özel değerler alanlarda duruyor.");
             try { SelectedPreset = preset; UseCustom = false; }
             finally { _loading = false; }
             OnAdvancedChanged();
@@ -556,6 +576,39 @@ public sealed class MainViewModel : ObservableObject
                 _log.Write("Ayar kaydedildi; Kur'a basınca kullanılacak.");
             }
         });
+    }
+
+    /// <summary>
+    /// Şifreli DNS açıksa ve DNS henüz değiştirilmediyse, hangi bağdaştırıcıların DNS'inin 127.0.0.1 olacağını gösterip onay ister.
+    /// </summary>
+    private async Task<bool> ConfirmDnsChangeAsync(AppSettings s)
+    {
+        if (!s.DnsCrypt || _svc.Journal.Entries.Any(c => c is DnsChanged)) return true;
+
+        string adapters;
+        try
+        {
+            var list = await Task.Run(_svc.Ops.CaptureDns);
+            adapters = list.Count == 0
+                ? "• (internete bağlı bağdaştırıcı bulunamadı)"
+                : string.Join("\n", list.Select(d => $"• Arayüz {d.IfIndex} · şu anki DNS: " +
+                    (d.WasDhcp ? "otomatik (DHCP)" : string.Join(", ", d.PreviousV4.Concat(d.PreviousV6))) ));
+        }
+        catch (Exception e)
+        {
+            _log.Write("Bağdaştırıcılar okunamadı: " + e.Message, LogKind.Error);
+            adapters = "• İnternete bağlı (varsayılan ağ geçidi olan) tüm bağdaştırıcılar";
+        }
+
+        var answer = MessageBox.Show(
+            "Şifreli DNS açık. Bu işlem şu ağ bağdaştırıcılarının DNS sunucusunu 127.0.0.1 ve ::1 " +
+            "(bu bilgisayarda çalışan dnscrypt-proxy) yapacak:\n\n" + adapters +
+            "\n\nEski DNS ayarları kaydedilir; Tamamen kaldır onları geri yükler. " +
+            "İstemiyorsan Hayır'a bas ve Ayarlar > Basit'ten Şifreli DNS'i kapat.\n\nDevam edilsin mi?",
+            "Zapret GUI · DNS değişecek", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) return true;
+        _log.Write("DNS değişikliği onaylanmadı; işlem yapılmadı.");
+        return false;
     }
 
     private Task UninstallAsync()
