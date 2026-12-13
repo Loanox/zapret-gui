@@ -28,7 +28,7 @@ public static class Explanations
     public static string GroupLabel(SiteGroup g) => g switch
     {
         SiteGroup.Discord => "Discord (yazı)",
-        SiteGroup.DiscordVoice => "Discord (sesli sohbet)",
+        SiteGroup.DiscordVoice => "Discord (ses)",
         SiteGroup.Steam => "Steam",
         SiteGroup.Pornhub => "Pornhub",
         SiteGroup.Wattpad => "Wattpad",
