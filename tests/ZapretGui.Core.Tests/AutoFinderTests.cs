@@ -149,6 +149,20 @@ public class AutoFinderTests
         Assert.False(await bad.CheckAsync(new Uri("https://x.test/"), default));
     }
 
+    [Fact]
+    public async Task Each_probe_requests_connection_close()
+    {
+        var seen = new List<bool>();
+        var probe = new HttpsProbe(new StubHandler(r =>
+        {
+            seen.Add(r.Headers.ConnectionClose == true);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[10]) };
+        }));
+        await probe.CheckAsync(new Uri("https://x.test/"), default);
+        await probe.CheckAsync(new Uri("https://y.test/"), default);
+        Assert.Equal([true, true], seen);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>

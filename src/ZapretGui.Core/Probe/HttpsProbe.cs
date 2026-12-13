@@ -11,7 +11,9 @@ public sealed class HttpsProbe : IProbe
 
     public HttpsProbe(HttpMessageHandler? handler = null)
     {
-        _client = handler is null ? new HttpClient() : new HttpClient(handler);
+        _client = handler is null
+            ? new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.Zero })
+            : new HttpClient(handler);
         _client.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
         _client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
     }
@@ -22,7 +24,9 @@ public sealed class HttpsProbe : IProbe
         cts.CancelAfter(Timeout);
         try
         {
-            using var resp = await _client.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            using var req = new HttpRequestMessage(HttpMethod.Get, target);
+            req.Headers.ConnectionClose = true;
+            using var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             await using var body = await resp.Content.ReadAsStreamAsync(cts.Token);
             var buf = new byte[8192];
             int total = 0, n;
