@@ -141,36 +141,13 @@ public partial class MainWindow : Window
         return p;
     }
 
-    private double? _heightBeforeLog;
-
-    // Kayıt açılınca terminal yeterince yüksek olsun: pencere gerekirse büyür; sonra pencere büyüdükçe kayıt da büyür.
+    // Kayıt mevcut pencere içinde açılır (pencere büyümez); üstteki sekme içeriği kayar. Pencere büyüdükçe kayıt da büyür.
     private void OnLogToggled(object sender, RoutedEventArgs e)
     {
         var open = LogToggle.IsChecked == true;
-        if (open)
-        {
-            TabsRow.MinHeight = 220;
-            TabsRow.Height = new GridLength(3, GridUnitType.Star);
-            LogRow.MinHeight = 290;
-            LogRow.Height = new GridLength(2, GridUnitType.Star);
-            const double wanted = 780;
-            var room = SystemParameters.WorkArea.Height;
-            if (WindowState == WindowState.Normal && Height < wanted)
-            {
-                _heightBeforeLog = Height;
-                Height = Math.Min(wanted, room);
-                if (Top + Height > SystemParameters.WorkArea.Bottom) Top = Math.Max(SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Bottom - Height);
-            }
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => LogBox.ScrollToEnd());
-        }
-        else
-        {
-            TabsRow.MinHeight = 0;
-            TabsRow.Height = new GridLength(1, GridUnitType.Star);
-            LogRow.MinHeight = 0;
-            LogRow.Height = GridLength.Auto;
-            if (_heightBeforeLog is { } h && WindowState == WindowState.Normal) Height = h;
-            _heightBeforeLog = null;
-        }
+        TabsRow.Height = new GridLength(open ? 3 : 1, GridUnitType.Star);
+        LogRow.MinHeight = open ? 270 : 0;
+        LogRow.Height = open ? new GridLength(2, GridUnitType.Star) : GridLength.Auto;
+        if (open) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => LogBox.ScrollToEnd());
     }
 }

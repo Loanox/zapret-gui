@@ -76,6 +76,7 @@ foreach ($s in $sizes) {
     if ($s -eq 256) {
         New-Item -ItemType Directory -Force -Path (Split-Path $pngPath) | Out-Null
         $b.Save($pngPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        $b.Save((Join-Path $root 'src/ZapretGui.App/Assets/logo.png'), [System.Drawing.Imaging.ImageFormat]::Png)   # başlık logosu
     }
     $b.Dispose(); $ms.Dispose()
 }

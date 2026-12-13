@@ -13,6 +13,7 @@
     <Window.Resources>
         <inf:BoolToVisibilityConverter x:Key="Vis" />
         <inf:TextToVisibilityConverter x:Key="TextVis" />
+        <inf:InverseBoolToVisibilityConverter x:Key="InvVis" />
 
         <!-- Bir ayar satırının başlığı ve ⓘ simgesi -->
         <Style x:Key="FieldHeader" TargetType="StackPanel">
@@ -44,15 +45,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border Width="30" Height="30" CornerRadius="8">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="{DynamicResource PurpleColor}" Offset="0" />
-                        <GradientStop Color="{DynamicResource BlueColor}" Offset="1" />
-                    </LinearGradientBrush>
-                </Border.Background>
-                <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="16" Foreground="{DynamicResource AccentFgBrush}" HorizontalAlignment="Center" />
-            </Border>
+            <Image Source="Assets/logo.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Zapret GUI" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
                 <TextBlock Text="Zapret GUI" Style="{StaticResource H1}" FontSize="18" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding VersionText, Mode=OneWay}" Style="{StaticResource Hint}" Margin="10,2,0,0" VerticalAlignment="Center" />
@@ -206,7 +199,8 @@
 
                         <!-- Düğmeler -->
                         <WrapPanel Margin="0,12,0,0">
-                            <Button Command="{Binding PrimaryCommand}" AutomationProperties.Name="{Binding PrimaryText}" Margin="0,0,10,0">
+                            <Button Command="{Binding PrimaryCommand}" AutomationProperties.Name="{Binding PrimaryText}" Margin="0,0,10,0"
+                                    Visibility="{Binding IsTemp, Converter={StaticResource InvVis}}">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                         <Style.Triggers>

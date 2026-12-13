@@ -8,6 +8,7 @@ public sealed class LoggingCommandRunner(ICommandRunner inner, ILog log) : IComm
 {
     public CommandResult Run(string file, string args, string? workDir = null)
     {
+        if (LogScope.IsQuiet) return inner.Run(file, args, workDir);
         log.Command($"{file} {args}" + (workDir is null ? "" : $"   (dizin: {workDir})"));
         var clock = Stopwatch.StartNew();
         CommandResult r;

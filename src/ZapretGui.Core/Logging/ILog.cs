@@ -24,6 +24,25 @@ public static class LogExtensions
     public static void Output(this ILog log, string text) => log.Write(LogLevel.Output, text);
 }
 
+/// <summary>İçinde çalışan dış komutlar kayda yazılmaz (ör. sık yapılan durum okumaları).</summary>
+public static class LogScope
+{
+    private static readonly AsyncLocal<bool> Quiet = new();
+
+    public static bool IsQuiet => Quiet.Value;
+
+    public static IDisposable Silence()
+    {
+        Quiet.Value = true;
+        return new Restore();
+    }
+
+    private sealed class Restore : IDisposable
+    {
+        public void Dispose() => Quiet.Value = false;
+    }
+}
+
 public static class LogFormat
 {
     public static string Label(LogLevel level) => level switch

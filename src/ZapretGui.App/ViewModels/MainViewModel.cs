@@ -60,7 +60,7 @@ public sealed class MainViewModel : ObservableObject
         _tempTimer.Stop();
         CancelFindCommand = new RelayCommand(() => _findCts?.Cancel(), () => IsFinding);
         UninstallCommand = new AsyncRelayCommand(UninstallAsync, () => CanAct && HasJournal);
-        RefreshCommand = new AsyncRelayCommand(() => RunAsync("Durum okunuyor…", () => Task.CompletedTask), () => !IsBusy);
+        RefreshCommand = new AsyncRelayCommand(() => { _forceStatusLog = true; return RunAsync("Durum okunuyor…", () => Task.CompletedTask); }, () => !IsBusy);
         ElevateCommand = new RelayCommand(Elevate);
         ClearLogCommand = new RelayCommand(() => _log.Lines.Clear());
         CopyLogCommand = new RelayCommand(CopyLog);
@@ -128,6 +128,8 @@ public sealed class MainViewModel : ObservableObject
     }
 
     private bool _filesPresent;
+    private bool _forceStatusLog;
+    private string? _lastStatusLine;
 
     public MainActions.TempButton Temp => MainActions.Temporary(_svc.IsAdmin || _svc.DryRun, _svc.JournalError is null,
         IsBusy, _filesPresent, IsRunning, IsTemp);
@@ -576,6 +578,7 @@ public sealed class MainViewModel : ObservableObject
         {
             var (st, custom, files) = await Task.Run(() =>
             {
+                using var _ = LogScope.Silence(); // durum okumasının sc/powershell komutları kayda yazılmaz
                 var file = _svc.Paths.SettingsFile;
                 return (_svc.Installer.Status(), System.IO.File.Exists(file) && SettingsStore.Load(file).Custom is not null,
                     System.IO.File.Exists(_svc.Paths.WinwsExe));
@@ -583,10 +586,14 @@ public sealed class MainViewModel : ObservableObject
             _filesPresent = files;
             HasJournal = _svc.Journal.Entries.Count > 0;
             ApplyStatus(st, custom);
-            _log.Info($"Durum okundu: kurulum {(st.Installed ? "var" : "yok")} · servis {st.ServiceState ?? "yok"} · " +
+            var line = $"Durum okundu: kurulum {(st.Installed ? "var" : "yok")} · servis {st.ServiceState ?? "yok"} · " +
                 $"şifreli DNS (dnscrypt-proxy) {(st.DnsCryptRunning ? "çalışıyor" : "çalışmıyor")} · " +
                 $"Defender istisnası {(st.DefenderExcluded ? "var" : "yok")} · hazır ayar {st.PresetId ?? "—"}" +
-                (IsTemp ? " · geçici çalışıyor" : ""));
+                (IsTemp ? " · geçici çalışıyor" : "");
+            // Yalnız sonuç öncekinden farklıysa ya da kullanıcı Yenile'ye bastıysa yazılır.
+            if (_forceStatusLog || line != _lastStatusLine) _log.Info(line);
+            _lastStatusLine = line;
+            _forceStatusLog = false;
         }
         catch (Exception e)
         {
