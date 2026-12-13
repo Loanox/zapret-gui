@@ -7,21 +7,27 @@ namespace ZapretGui.Core.Tests;
 
 public class AutoFinderTests
 {
-    private sealed class FakeRunner : IStrategyRunner
+    // Argümanlar yalnız ses/QUIC/kapsama bağlı; testlerdeki S(...) ayarlarıyla aynı.
+    private static readonly AppSettings Base = new() { Groups = [SiteGroup.Steam] };
+
+    private sealed class FakeRunner(AppSettings settings) : IStrategyRunner
     {
+        private readonly Dictionary<string, string> _idByArgs = PresetCatalog.All.Concat(StrategyMatrix.Deep())
+            .GroupBy(p => string.Join(" ", ArgumentBuilder.Build(settings, p, Paths.Default)))
+            .ToDictionary(g => g.Key, g => g.First().Id);
         public int Starts, Disposed;
-        public string? Active; // preset id currently running, null = none
+        public string? Active; // aday id'si, çalışan yoksa null
+        public List<string> Started = [];
         public HashSet<string> Throwing = [];
         public IDisposable Start(IReadOnlyList<string> args)
         {
-            var preset = PresetCatalog.All.First(p =>
-                ArgumentBuilder.Build(Settings, p, Paths.Default).SequenceEqual(args));
+            var id = _idByArgs[string.Join(" ", args)];
             Starts++;
-            if (Throwing.Contains(preset.Id)) throw new InvalidOperationException("winws başlatılamadı");
-            Active = preset.Id;
+            Started.Add(id);
+            if (Throwing.Contains(id)) throw new InvalidOperationException("winws başlatılamadı");
+            Active = id;
             return new Handle(this);
         }
-        public AppSettings Settings = new();
         private sealed class Handle(FakeRunner r) : IDisposable
         {
             public void Dispose() { r.Disposed++; r.Active = null; }
@@ -34,100 +40,130 @@ public class AutoFinderTests
             Task.FromResult(open(runner.Active, target.ToString()));
     }
 
+    private sealed class ListProgress : IProgress<FindProgress>
+    {
+        public List<FindProgress> Items = [];
+        public void Report(FindProgress v) => Items.Add(v);
+    }
+
     private static AppSettings S(params SiteGroup[] g) => new() { Groups = [.. g], PresetId = "vodafone-1" };
 
-    private static (AutoFinder f, FakeRunner r) Make(AppSettings s, Func<string?, string, bool> open)
+    private static (AutoFinder f, FakeRunner r) Make(Func<string?, string, bool> open)
     {
-        var r = new FakeRunner { Settings = s };
+        var r = new FakeRunner(Base);
         return (new AutoFinder(r, new FakeProbe(r, open)), r);
     }
 
-    private static readonly IProgress<string> NoProgress = new Progress<string>();
+    private static Task<FindResult> Find(AutoFinder f, AppSettings s, bool deep, IProgress<FindProgress>? pr = null,
+        CancellationToken ct = default, bool skipPresets = false) =>
+        f.FindAsync(s, Paths.Default, deep, pr, ct, skipPresets);
+
+    private static readonly int PresetCount = PresetCatalog.All.Count;
 
     [Fact]
-    public async Task Stops_at_first_full_pass()
+    public async Task No_block_when_everything_opens_without_zapret()
     {
-        var s = S(SiteGroup.Discord, SiteGroup.Steam);
-        var (f, r) = Make(s, (a, _) => a == "genel-1");
-        var res = await f.FindAsync(s, Paths.Default, NoProgress, default);
-        Assert.Equal("genel-1", res.PresetId);
-        Assert.Equal(3, res.Passed);
-        Assert.Equal(3, res.Total);
-        Assert.Equal(3, r.Starts);
+        var (f, r) = Make((_, _) => true);
+        var res = await Find(f, S(SiteGroup.Discord), deep: true);
+        Assert.True(res.NoBlock);
+        Assert.Null(res.Best);
+        Assert.Equal(0, r.Starts);
     }
 
     [Fact]
-    public async Task Falls_back_to_best_score()
+    public async Task Stops_at_first_full_preset_pass_without_matrix()
     {
-        var s = S(SiteGroup.Discord, SiteGroup.Steam);
-        var (f, _) = Make(s, (a, t) => a switch
-        {
-            "telekom" => t.Contains("discord.com"),
-            "guclu-1" => t.Contains("discord"),
-            _ => false
-        });
-        var res = await f.FindAsync(s, Paths.Default, NoProgress, default);
-        Assert.Equal("guclu-1", res.PresetId);
+        var (f, r) = Make((a, _) => a == "genel-1");
+        var res = await Find(f, S(SiteGroup.Discord, SiteGroup.Steam), deep: true);
+        Assert.Equal("genel-1", res.Best!.Id);
+        Assert.True(res.Complete);
+        Assert.Equal(3, res.Passed);
+        Assert.Empty(res.NotOpened);
+        Assert.DoesNotContain(r.Started, id => id.StartsWith("deep-"));
+        Assert.Equal(r.Starts, r.Disposed);
+    }
+
+    [Fact]
+    public async Task Matrix_used_when_no_preset_works_and_stops_at_first_full_pass()
+    {
+        var target = StrategyMatrix.Deep().First(p => p.Method == "fake" && p.Ttl == 7);
+        var (f, r) = Make((a, _) => a == target.Id);
+        var res = await Find(f, S(SiteGroup.Discord, SiteGroup.Steam), deep: true);
+        Assert.Equal(target.Id, res.Best!.Id);
+        Assert.True(res.Complete);
+        Assert.Equal(target.Id, r.Started[^1]);
+        Assert.True(r.Started.Count > PresetCount);
+        Assert.Equal(r.Starts, r.Disposed);
+    }
+
+    [Fact]
+    public async Task Matrix_skipped_when_deep_false()
+    {
+        var (f, r) = Make((_, _) => false);
+        var res = await Find(f, S(SiteGroup.Steam), deep: false);
+        Assert.Equal(PresetCount, r.Starts);
+        Assert.Null(res.Best);
+        Assert.False(res.Complete);
+        Assert.Single(res.NotOpened);
+    }
+
+    [Fact]
+    public async Task SkipPresets_goes_straight_to_matrix()
+    {
+        var (f, r) = Make((_, _) => false);
+        await Find(f, S(SiteGroup.Steam), deep: true, skipPresets: true);
+        // Hazır ayarla aynı argümanlı adaylar eşleme gereği hazır ayar id'siyle görünür; sayı tüm matrisi kapsamalı.
+        Assert.Equal(StrategyMatrix.Deep().Count, r.Starts);
+    }
+
+    [Fact]
+    public async Task Partial_best_is_returned_incomplete_with_unopened_sites()
+    {
+        var best = StrategyMatrix.Deep()[10];
+        var other = StrategyMatrix.Deep()[3];
+        var (f, _) = Make((a, t) =>
+            a == best.Id ? t.Contains("discord") :
+            a == other.Id ? t.Contains("discord.com") : false);
+        var res = await Find(f, S(SiteGroup.Discord, SiteGroup.Steam), deep: true);
+        Assert.Equal(best.Id, res.Best!.Id);
+        Assert.False(res.Complete);
+        Assert.False(res.NoBlock);
         Assert.Equal(2, res.Passed);
         Assert.Equal(3, res.Total);
-        Assert.Equal(PresetCatalog.All.Count, res.All.Count);
+        Assert.Equal([new Uri("https://steamcommunity.com/")], res.NotOpened);
     }
 
     [Fact]
     public async Task Baseline_open_targets_excluded()
     {
-        var s = S(SiteGroup.Discord, SiteGroup.Steam);
-        var (f, _) = Make(s, (a, t) => t.Contains("steamcommunity") || a == "vodafone-2");
-        var res = await f.FindAsync(s, Paths.Default, NoProgress, default);
-        Assert.Equal("vodafone-2", res.PresetId);
+        var (f, _) = Make((a, t) => t.Contains("steamcommunity") || a == "vodafone-2");
+        var res = await Find(f, S(SiteGroup.Discord, SiteGroup.Steam), deep: false);
+        Assert.Equal("vodafone-2", res.Best!.Id);
         Assert.Equal(2, res.Total);
-        Assert.Equal(2, res.Passed);
-    }
-
-    [Fact]
-    public async Task No_block_returns_total_zero()
-    {
-        var s = S(SiteGroup.Discord);
-        var (f, r) = Make(s, (_, _) => true);
-        var res = await f.FindAsync(s, Paths.Default, NoProgress, default);
-        Assert.Equal("vodafone-1", res.PresetId);
-        Assert.Equal(0, res.Total);
-        Assert.Equal(0, res.Passed);
-        Assert.Empty(res.All);
-        Assert.Equal(0, r.Starts);
-    }
-
-    [Fact]
-    public async Task Runner_disposed_after_each_preset()
-    {
-        var s = S(SiteGroup.Steam);
-        var (f, r) = Make(s, (_, _) => false);
-        await f.FindAsync(s, Paths.Default, NoProgress, default);
-        Assert.Equal(PresetCatalog.All.Count, r.Starts);
-        Assert.Equal(r.Starts, r.Disposed);
+        Assert.True(res.Complete);
     }
 
     [Fact]
     public async Task Start_failure_scores_zero_and_continues()
     {
-        var s = S(SiteGroup.Steam);
-        var (f, r) = Make(s, (a, _) => a == "telekom");
+        var (f, r) = Make((a, _) => a == "telekom");
         r.Throwing.Add("vodafone-1");
-        var res = await f.FindAsync(s, Paths.Default, NoProgress, default);
-        Assert.Equal("telekom", res.PresetId);
+        var res = await Find(f, S(SiteGroup.Steam), deep: false);
+        Assert.Equal("telekom", res.Best!.Id);
         Assert.Contains(res.All, x => x.PresetId == "vodafone-1" && x.Passed == 0);
     }
 
     [Fact]
-    public async Task Cancel_disposes_runner()
+    public async Task Cancel_disposes_runner_and_throws()
     {
-        var s = S(SiteGroup.Steam);
         using var cts = new CancellationTokenSource();
-        var r = new FakeRunner { Settings = s };
+        var r = new FakeRunner(Base);
         var probe = new CancelProbe(r, cts);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new AutoFinder(r, probe).FindAsync(s, Paths.Default, NoProgress, cts.Token));
+            Find(new AutoFinder(r, probe), S(SiteGroup.Steam), deep: true, ct: cts.Token));
+        Assert.True(r.Starts > 0);
         Assert.Equal(r.Starts, r.Disposed);
+        Assert.Null(r.Active);
     }
 
     private sealed class CancelProbe(FakeRunner r, CancellationTokenSource cts) : IProbe
@@ -137,6 +173,33 @@ public class AutoFinderTests
             if (r.Active != null) { cts.Cancel(); ct.ThrowIfCancellationRequested(); }
             return Task.FromResult(false);
         }
+    }
+
+    [Fact]
+    public async Task Progress_total_is_presets_plus_distinct_matrix()
+    {
+        var (f, _) = Make((_, _) => false);
+        var pr = new ListProgress();
+        await Find(f, S(SiteGroup.Steam), deep: true, pr);
+        var expected = PresetCount + StrategyMatrix.Deep().Count(m =>
+            !PresetCatalog.All.Any(p => string.Join(" ", ArgumentBuilder.Build(Base, p, Paths.Default)) ==
+                                        string.Join(" ", ArgumentBuilder.Build(Base, m, Paths.Default))));
+        Assert.All(pr.Items, x => Assert.Equal(expected, x.Total));
+        Assert.Contains(pr.Items, x => x.Phase == "Hazır ayarlar");
+        Assert.Contains(pr.Items, x => x.Phase == "Derin tarama");
+        Assert.Equal(expected, pr.Items.Last().Done);
+        Assert.True(expected > PresetCount);
+    }
+
+    [Fact]
+    public async Task Callers_settings_are_not_modified_and_custom_does_not_override_candidates()
+    {
+        var s = S(SiteGroup.Steam);
+        s.Custom = new CustomStrategy("fake", Ttl: 1);
+        var (f, r) = Make((a, _) => a == "genel-1");
+        var res = await Find(f, s, deep: false);
+        Assert.Equal("genel-1", res.Best!.Id);
+        Assert.NotNull(s.Custom);
     }
 
     [Fact]
