@@ -26,13 +26,26 @@ KURULUM
 
 HİÇBİR YÖNTEM BULUNAMAZSA
 Başka bir VPN / GoodbyeDPI / WinDivert programı ya da antivirüs engelliyor olabilir; onları kapatıp yeniden dene.
-Yine olmazsa "Tamamen kaldır"a bas ve internet sağlayıcının adıyla birlikte programı gönderen kişiye haber ver.
+Yine olmazsa "Tamamen kaldır"a bas (Ayarlar > Gelişmiş) ve internet sağlayıcının adıyla birlikte programı gönderen kişiye haber ver.
+
+SERVİS KURMADAN DENEMEK (GEÇİCİ ÇALIŞTIR)
+Bir kere "Kur" yapıldıktan sonra ana ekrandaki "Geçici çalıştır" servisi kullanmadan şimdiki ayarla çalışır.
+Program kapanınca kendiliğinden durur. Servis çalışıyorsa bu düğme pasiftir.
+
+MASAÜSTÜ KISAYOLU
+Ayarlar > Gelişmiş > "Masaüstüne kısayol oluştur".
+
+GÖRÜNÜM
+Ayarlar > Basit > Görünüm: Açık / Koyu / Windows'a uy ve 9 renk paleti.
+
+SORUN BİLDİRMEK
+Ana ekrandaki "Kayıt"ı aç, "Tümünü kopyala"ya bas ve metni programı gönderen kişiye yapıştır.
 
 KALDIRMAK İÇİN
-Programı aç, "Tamamen kaldır"a bas. Kurulan her şeyi (servis, DNS, Defender istisnası, dosyalar) geri alır.
+Programı aç, Ayarlar > Gelişmiş > "Tamamen kaldır"a bas. Kurulan her şeyi (servis, DNS, Defender istisnası, dosyalar) geri alır.
 
 İNTERNET GİDERSE
-Nadiren DNS ayarı sorun çıkarabilir. Önce programda "Tamamen kaldır"ı dene.
+Nadiren DNS ayarı sorun çıkarabilir. Önce programda "Tamamen kaldır"ı dene (Ayarlar > Gelişmiş).
 Olmazsa Yönetici PowerShell'de şu komutu çalıştır (DNS'i otomatiğe döndürür).
 Yönetici PowerShell: Başlat düğmesine sağ tıkla > "Terminal (Yönetici)" ya da "Windows PowerShell (Yönetici)".
 
