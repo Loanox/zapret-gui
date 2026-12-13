@@ -110,6 +110,25 @@ public class FetcherTests : IDisposable
     }
 
     [Fact]
+    public async Task Failed_move_rolls_back_to_previous_files()
+    {
+        Directory.CreateDirectory(TargetDir);
+        byte[] oldA = [0xA], oldB = [0xB];
+        File.WriteAllBytes(Path.Combine(TargetDir, "a.exe"), oldA);
+        var bPath = Path.Combine(TargetDir, "b.dll");
+        File.WriteAllBytes(bPath, oldB);
+
+        using (new FileStream(bPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            await Assert.ThrowsAnyAsync<IOException>(() => Fetch(Art(null), SampleZip()));
+
+        Assert.Equal(oldA, File.ReadAllBytes(Path.Combine(TargetDir, "a.exe")));
+        Assert.Equal(oldB, File.ReadAllBytes(bPath));
+        Assert.Equal(2, Directory.GetFiles(TargetDir).Length);
+        Assert.DoesNotContain(Directory.GetDirectories(_root), d => d.Contains(".tmp-"));
+        Assert.Empty(Directory.GetFiles(DownloadDir));
+    }
+
+    [Fact]
     public void Artifact_without_any_hash_is_rejected()
     {
         Assert.Throws<ArgumentException>(() => new Artifact("https://x/y.zip", null, [new PinnedFile("e", "e", null)]));

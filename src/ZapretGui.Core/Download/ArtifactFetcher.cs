@@ -50,14 +50,41 @@ public class ArtifactFetcher : IArtifactFetcher
             }
 
             Directory.CreateDirectory(targetDir);
-            foreach (var f in a.Files)
-                File.Move(Path.Combine(tmpDir, f.TargetName), Path.Combine(targetDir, f.TargetName), overwrite: true);
+            SwapIn(a, tmpDir, targetDir);
         }
         finally
         {
             try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true); } catch { }
             try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
         }
+    }
+
+    private static void SwapIn(Artifact a, string tmpDir, string targetDir)
+    {
+        var backups = new List<(string Target, string Bak)>();
+        var moved = new List<string>();
+        var suffix = ".bak-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            foreach (var f in a.Files)
+            {
+                var target = Path.Combine(targetDir, f.TargetName);
+                if (File.Exists(target))
+                {
+                    File.Move(target, target + suffix);
+                    backups.Add((target, target + suffix));
+                }
+                File.Move(Path.Combine(tmpDir, f.TargetName), target);
+                moved.Add(target);
+            }
+        }
+        catch
+        {
+            foreach (var m in moved) try { File.Delete(m); } catch { }
+            foreach (var (target, bak) in backups) try { File.Move(bak, target, overwrite: true); } catch { }
+            throw;
+        }
+        foreach (var (_, bak) in backups) try { File.Delete(bak); } catch { }
     }
 
     private static async Task<bool> HashMatches(string path, string expected, CancellationToken ct)
