@@ -390,63 +390,47 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
+                                    <!-- Görünüm: anında uygulanır, servise yazılmaz -->
+                                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                                        <StackPanel>
+                                            <StackPanel Style="{StaticResource FieldHeader}">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" Foreground="{DynamicResource PurpleBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Text="Görünüm" Style="{StaticResource Label}" />
+                                            </StackPanel>
+                                            <TextBlock Text="Seçim hemen uygulanır ve kaydedilir." Style="{StaticResource Hint}" Margin="0,0,0,9" />
+                                            <TextBlock Text="Tema" FontWeight="SemiBold" Margin="0,2,0,6" />
+                                            <ComboBox SelectedIndex="{Binding ThemeIndex}" AutomationProperties.Name="Tema">
+                                                <ComboBoxItem Content="Açık" />
+                                                <ComboBoxItem Content="Koyu" />
+                                                <ComboBoxItem Content="Windows'a uy" />
+                                            </ComboBox>
+                                            <TextBlock Text="Palet" FontWeight="SemiBold" Margin="0,12,0,6" />
+                                            <ComboBox ItemsSource="{Binding PaletteOptions}" SelectedItem="{Binding SelectedPalette}" AutomationProperties.Name="Palet">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:PaletteOption}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <ItemsControl ItemsSource="{Binding Dots}" VerticalAlignment="Center">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <StackPanel Orientation="Horizontal" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Ellipse Width="12" Height="12" Fill="{Binding}" Margin="0,0,3,0"
+                                                                                 Stroke="{DynamicResource BorderBrush}" StrokeThickness="1" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <TextBlock Text="{Binding Name}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Grid>
-
-                            <!-- Görünüm: anında uygulanır, servise yazılmaz -->
-                            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
-                                <StackPanel>
-                                    <StackPanel Style="{StaticResource FieldHeader}">
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" Foreground="{DynamicResource PurpleBrush}" Margin="0,0,9,0" />
-                                        <TextBlock Text="Görünüm" Style="{StaticResource Label}" />
-                                    </StackPanel>
-                                    <TextBlock Text="Seçim hemen uygulanır ve kaydedilir; Uygula gerekmez." Style="{StaticResource Hint}" Margin="0,0,0,9" />
-
-                                    <TextBlock Text="Tema" FontWeight="SemiBold" Margin="0,2,0,6" />
-                                    <UniformGrid Columns="3">
-                                        <RadioButton Style="{StaticResource OptionCard}" GroupName="ThemeMode" IsChecked="{Binding ThemeLight}" Margin="0,0,8,0" AutomationProperties.Name="Açık">
-                                            <TextBlock Text="Açık" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource OptionCard}" GroupName="ThemeMode" IsChecked="{Binding ThemeDark}" Margin="0,0,8,0" AutomationProperties.Name="Koyu">
-                                            <TextBlock Text="Koyu" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </RadioButton>
-                                        <RadioButton Style="{StaticResource OptionCard}" GroupName="ThemeMode" IsChecked="{Binding ThemeSystem}" AutomationProperties.Name="Windows'a uy">
-                                            <TextBlock Text="Windows'a uy" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </RadioButton>
-                                    </UniformGrid>
-
-                                    <TextBlock Text="Palet" FontWeight="SemiBold" Margin="0,14,0,6" />
-                                    <ItemsControl ItemsSource="{Binding PaletteOptions}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <UniformGrid Columns="3" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type vm:PaletteOption}">
-                                                <RadioButton Style="{StaticResource PaletteTile}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}">
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                        <ItemsControl ItemsSource="{Binding Dots}" Margin="0,7,0,0">
-                                                            <ItemsControl.ItemsPanel>
-                                                                <ItemsPanelTemplate>
-                                                                    <StackPanel Orientation="Horizontal" />
-                                                                </ItemsPanelTemplate>
-                                                            </ItemsControl.ItemsPanel>
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Ellipse Width="16" Height="16" Fill="{Binding}" Margin="0,0,5,0"
-                                                                             Stroke="{DynamicResource BorderBrush}" StrokeThickness="1" />
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-                                                </RadioButton>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>

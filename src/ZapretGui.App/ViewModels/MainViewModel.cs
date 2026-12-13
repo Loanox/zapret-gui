@@ -247,6 +247,20 @@ public sealed class MainViewModel : ObservableObject
     public bool ThemeDark { get => _themeMode == ThemeMode.Dark; set { if (value) SelectTheme(ThemeMode.Dark); } }
     public bool ThemeSystem { get => _themeMode == ThemeMode.System; set { if (value) SelectTheme(ThemeMode.System); } }
 
+    /// <summary>Açılır tema seçimi: 0 Açık, 1 Koyu, 2 Windows'a uy (ThemeMode sırası).</summary>
+    public int ThemeIndex
+    {
+        get => (int)_themeMode;
+        set { if (value is >= 0 and <= 2) SelectTheme((ThemeMode)value); }
+    }
+
+    /// <summary>Açılır palet seçimi.</summary>
+    public PaletteOption? SelectedPalette
+    {
+        get => PaletteOptions.FirstOrDefault(o => o.Id == _paletteId);
+        set { if (value is not null) SelectPalette(value.Id); }
+    }
+
     private void SelectTheme(ThemeMode mode)
     {
         if (_themeMode == mode) return;
@@ -255,6 +269,7 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ThemeLight));
         OnPropertyChanged(nameof(ThemeDark));
         OnPropertyChanged(nameof(ThemeSystem));
+        OnPropertyChanged(nameof(ThemeIndex));
         ApplyAppearance();
     }
 
@@ -264,6 +279,7 @@ public sealed class MainViewModel : ObservableObject
         _paletteId = id;
         _persistedPalette = id;
         SyncPaletteSelection();
+        OnPropertyChanged(nameof(SelectedPalette));
         ApplyAppearance();
     }
 
