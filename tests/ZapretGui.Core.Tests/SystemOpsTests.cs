@@ -185,4 +185,31 @@ public class SystemOpsTests
         ops.DeleteFolderOrScheduleOnReboot(dir);
         Assert.False(Directory.Exists(dir));
     }
+
+    [Fact]
+    public void Delete_service_treats_1072_marked_for_delete_as_success()
+    {
+        var r = new ScriptedRunner().When("sc stop", 1062).When("sc delete", 1072);
+        Make(r).DeleteService("WinDivert");
+        Assert.Equal(new[] { "sc stop WinDivert", "sc delete WinDivert" }, r.Calls);
+    }
+
+    [Fact]
+    public void CaptureDns_skips_null_elements()
+    {
+        var r = new ScriptedRunner().When("powershell.exe", 0,
+            "{\"IfIndex\":7,\"Guid\":\"{G1}\",\"V4\":[\"1.1.1.1\",null,\"\"],\"V6\":[null]}");
+        var d = Assert.Single(Make(r).CaptureDns());
+        Assert.Equal(new[] { "1.1.1.1" }, d.PreviousV4);
+        Assert.Empty(d.PreviousV6);
+    }
+
+    [Fact]
+    public void CaptureDns_throws_on_unexpected_json_shape()
+    {
+        var r = new ScriptedRunner().When("powershell.exe", 0,
+            "{\"IfIndex\":7,\"Guid\":\"{G1}\",\"V4\":{\"value\":[\"8.8.8.8\"],\"Count\":1},\"V6\":[]}");
+        var ex = Assert.Throws<InvalidOperationException>(() => Make(r).CaptureDns());
+        Assert.Contains("V4", ex.Message);
+    }
 }

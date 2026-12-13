@@ -9,12 +9,13 @@ public sealed class WindowsSystemOps : ISystemOps
 {
     private const string InterfacesKey = @"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\";
     private const int ServiceDoesNotExist = 1060;
+    private const int ServiceMarkedForDelete = 1072;
 
     private static readonly string[] KnownConflicts =
         { "GoodbyeDPI", "zapret", "winws1", "winws2", "Monkey", "Monkey64", "dnsredir" };
 
     private const string CaptureScript =
-        "Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { [pscustomobject]@{ IfIndex = $_.InterfaceIndex; Guid = $_.NetAdapter.InterfaceGuid; V4 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses); V6 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv6).ServerAddresses) } } | ConvertTo-Json -Depth 3 -Compress";
+        "Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { [pscustomobject]@{ IfIndex = $_.InterfaceIndex; Guid = $_.NetAdapter.InterfaceGuid; V4 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses | Where-Object { $_ }); V6 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv6).ServerAddresses | Where-Object { $_ }) } } | ConvertTo-Json -Depth 3 -Compress";
 
     private const string DnsCryptToml =
         "listen_addresses = ['127.0.0.1:53', '[::1]:53']\n" +
@@ -52,7 +53,7 @@ public sealed class WindowsSystemOps : ISystemOps
     {
         _runner.Run("sc", $"stop {name}"); // 1060 yok, 1062 çalışmıyor: ikisi de sorun değil
         var r = _runner.Run("sc", $"delete {name}");
-        if (r.ExitCode != 0 && r.ExitCode != ServiceDoesNotExist)
+        if (r.ExitCode != 0 && r.ExitCode != ServiceDoesNotExist && r.ExitCode != ServiceMarkedForDelete)
             throw Fail($"'{name}' servisi silinemedi", r);
     }
 
@@ -169,9 +170,14 @@ public sealed class WindowsSystemOps : ISystemOps
         if (!e.TryGetProperty(name, out var p)) return Array.Empty<string>();
         return p.ValueKind switch
         {
-            JsonValueKind.String => new[] { p.GetString()! },
-            JsonValueKind.Array => p.EnumerateArray().Select(x => x.GetString()!).ToArray(),
-            _ => Array.Empty<string>(),
+            JsonValueKind.String => NonEmpty(new[] { p.GetString() }),
+            JsonValueKind.Array => NonEmpty(p.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : null)),
+            JsonValueKind.Null or JsonValueKind.Undefined => Array.Empty<string>(),
+            _ => throw new InvalidOperationException(
+                $"DNS bilgisi ({name}) beklenmeyen biçimde geldi, DNS'e dokunulmadı: {p.GetRawText()}"),
         };
     }
+
+    private static string[] NonEmpty(IEnumerable<string?> items)
+        => items.Where(s => !string.IsNullOrEmpty(s)).Select(s => s!).ToArray();
 }
