@@ -1,6 +1,8 @@
+using ThemeMode = ZapretGui.Core.Settings.ThemeMode; // System.Windows.ThemeMode ile çakışmasın
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
@@ -12,6 +14,7 @@ using ZapretGui.Core.Install;
 using ZapretGui.Core.Journal;
 using ZapretGui.Core.Probe;
 using ZapretGui.Core.Settings;
+using ZapretGui.Core.Theming;
 using ZapretGui.Core.Sites;
 using ZapretGui.Core.Strategy;
 
@@ -19,20 +22,27 @@ namespace ZapretGui.App.ViewModels;
 
 public enum StatusKind { Unknown, NotInstalled, Running, Stopped }
 
+/// <summary>Durum kartının anlamsal rengi; gerçek renk temadan çözülür (bkz. MainWindow).</summary>
+public enum StatusTone { Neutral, Good, Warn }
+
 public sealed class MainViewModel : ObservableObject
 {
-    private static readonly Color Green = Color.FromRgb(0x22, 0xC5, 0x5E);
-    private static readonly Color Amber = Color.FromRgb(0xF5, 0x9E, 0x0B);
-    private static readonly Color Gray = Color.FromRgb(0x64, 0x74, 0x8B);
-
     private readonly AppServices _svc;
     private readonly LogSink _log;
     private bool _loading;
 
-    public MainViewModel(AppServices svc, LogSink log)
+    public MainViewModel(AppServices svc, LogSink log, ThemeManager? theme = null,
+        ThemeMode persistedMode = ThemeMode.System, string persistedPalette = Palettes.DefaultId)
     {
         _svc = svc;
         _log = log;
+        _theme = theme;
+        _persistedMode = persistedMode;
+        _persistedPalette = persistedPalette;
+        _themeMode = theme?.Mode ?? persistedMode;
+        _paletteId = theme?.PaletteId ?? Palettes.Get(persistedPalette).Id;
+        PaletteOptions = [.. Palettes.All.Select(p => new PaletteOption(p, o => SelectPalette(o.Id)))];
+        SyncPaletteSelection();
 
         Methods = [.. CustomStrategyForm.MethodOptions.Select(m => new SelectableOption(m, m, OnAdvancedChanged))];
         Foolings = [.. CustomStrategyForm.FoolingOptions.Select(f => new SelectableOption(f, f, OnAdvancedChanged))];
@@ -89,8 +99,8 @@ public sealed class MainViewModel : ObservableObject
     private string _statusGlyph = "";
     public string StatusGlyph { get => _statusGlyph; private set => Set(ref _statusGlyph, value); }
 
-    private Color _statusColor = Gray;
-    public Color StatusColor { get => _statusColor; private set => Set(ref _statusColor, value); }
+    private StatusTone _statusTone = StatusTone.Neutral;
+    public StatusTone StatusTone { get => _statusTone; private set => Set(ref _statusTone, value); }
 
     private bool _isInstalled;
     public bool IsInstalled { get => _isInstalled; private set { if (Set(ref _isInstalled, value)) OnPrimaryChanged(); } }
@@ -198,6 +208,72 @@ public sealed class MainViewModel : ObservableObject
 
     private bool _quic;
     public bool Quic { get => _quic; set { if (Set(ref _quic, value)) OnSettingsChanged(); } }
+
+    // ---- Görünüm (anında uygulanır; servisle ilgisi yok, "Uygula"yı açmaz) ----
+    private readonly ThemeManager? _theme;
+    private readonly object _appearanceLock = new();
+    // Dosyaya yazılacak seçim; komut satırıyla verilen geçici tema buna karışmaz.
+    private ThemeMode _persistedMode;
+    private string _persistedPalette;
+    private ThemeMode _themeMode;
+    private string _paletteId;
+
+    public IReadOnlyList<PaletteOption> PaletteOptions { get; }
+
+    public bool ThemeLight { get => _themeMode == ThemeMode.Light; set { if (value) SelectTheme(ThemeMode.Light); } }
+    public bool ThemeDark { get => _themeMode == ThemeMode.Dark; set { if (value) SelectTheme(ThemeMode.Dark); } }
+    public bool ThemeSystem { get => _themeMode == ThemeMode.System; set { if (value) SelectTheme(ThemeMode.System); } }
+
+    private void SelectTheme(ThemeMode mode)
+    {
+        if (_themeMode == mode) return;
+        _themeMode = mode;
+        _persistedMode = mode;
+        OnPropertyChanged(nameof(ThemeLight));
+        OnPropertyChanged(nameof(ThemeDark));
+        OnPropertyChanged(nameof(ThemeSystem));
+        ApplyAppearance();
+    }
+
+    private void SelectPalette(string id)
+    {
+        if (_paletteId == id) return;
+        _paletteId = id;
+        _persistedPalette = id;
+        SyncPaletteSelection();
+        ApplyAppearance();
+    }
+
+    private void SyncPaletteSelection()
+    {
+        foreach (var o in PaletteOptions) o.Load(o.Id == _paletteId);
+    }
+
+    private void ApplyAppearance()
+    {
+        _theme?.Apply(_themeMode, _paletteId);
+        var (mode, palette) = (_persistedMode, _persistedPalette);
+        _ = Task.Run(() => SaveAppearance(mode, palette));
+    }
+
+    private void SaveAppearance(ThemeMode mode, string palette)
+    {
+        try
+        {
+            lock (_appearanceLock)
+            {
+                var file = _svc.Paths.SettingsFile;
+                var s = File.Exists(file) ? SettingsStore.Load(file) : new AppSettings();
+                s.Theme = mode;
+                s.PaletteId = palette;
+                SettingsStore.Save(file, s);
+            }
+        }
+        catch (Exception e) when (e is SettingsCorruptException or IOException or UnauthorizedAccessException)
+        {
+            _log.Write("Görünüm seçimi dosyaya yazılamadı (bu oturumda geçerli): " + e.Message);
+        }
+    }
 
     // ---- Gelişmiş ----
     private bool _useCustom;
@@ -419,6 +495,8 @@ public sealed class MainViewModel : ObservableObject
             Quic = Quic,
             Custom = custom,
             CustomNote = custom is null ? null : _customNote,
+            Theme = _persistedMode,
+            PaletteId = _persistedPalette,
         };
     }
 
@@ -473,7 +551,7 @@ public sealed class MainViewModel : ObservableObject
             StatusTitle = "Değişiklik kaydı bozuk";
             StatusDetail = $"{bad} okunamadı. Dosya silinmedi; düzeltilene kadar işlemler kapalı.";
             StatusGlyph = "\uE7BA";
-            StatusColor = Amber;
+            StatusTone = StatusTone.Warn;
             StatusSummary = "";
             return;
         }
@@ -496,7 +574,7 @@ public sealed class MainViewModel : ObservableObject
             StatusDetail = e.Message;
             StatusSummary = "";
             StatusGlyph = "";
-            StatusColor = Amber;
+            StatusTone = StatusTone.Warn;
         }
     }
 
@@ -513,7 +591,7 @@ public sealed class MainViewModel : ObservableObject
                 ? "Yarım kalmış bir kurulum var. Kur ile tamamlayın ya da Tamamen kaldır ile geri alın."
                 : "Başlamak için Kur'a basın. Sonra hazır ayarı Otomatik bul ile seçebilirsiniz.";
             StatusGlyph = "";
-            StatusColor = Gray;
+            StatusTone = StatusTone.Neutral;
         }
         else if (IsRunning)
         {
@@ -522,7 +600,7 @@ public sealed class MainViewModel : ObservableObject
             StatusTitle = $"Çalışıyor · Ayar: {name}";
             StatusDetail = "zapret servisi arka planda çalışıyor; seçili siteler açık olmalı.";
             StatusGlyph = "";
-            StatusColor = Green;
+            StatusTone = StatusTone.Good;
         }
         else
         {
@@ -532,7 +610,7 @@ public sealed class MainViewModel : ObservableObject
                 ? "Kurulum tamamlanmadı. Uygula ya da Tamamen kaldır'ı kullanın."
                 : "Servis durdu. Başlat'a basın ya da Uygula ya da Tamamen kaldır'ı kullanın.";
             StatusGlyph = "";
-            StatusColor = Amber;
+            StatusTone = StatusTone.Warn;
         }
 
         StatusSummary = MainActions.Summary(st.DnsCryptRunning, st.DefenderExcluded, st.ServiceState);

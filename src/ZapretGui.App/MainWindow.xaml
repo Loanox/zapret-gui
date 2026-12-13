@@ -6,7 +6,7 @@
         xmlns:inf="clr-namespace:ZapretGui.App.Infrastructure"
         Title="{Binding WindowTitle}" Width="760" Height="560" MinWidth="680" MinHeight="500"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource WindowBrush}" Foreground="{StaticResource TextBrush}"
+        Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource UiFont}" FontSize="13"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
 
@@ -47,11 +47,11 @@
             <Border Width="30" Height="30" CornerRadius="8">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#22C55E" Offset="0" />
-                        <GradientStop Color="#0EA5E9" Offset="1" />
+                        <GradientStop Color="{DynamicResource PurpleColor}" Offset="0" />
+                        <GradientStop Color="{DynamicResource BlueColor}" Offset="1" />
                     </LinearGradientBrush>
                 </Border.Background>
-                <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="16" Foreground="#0F172A" HorizontalAlignment="Center" />
+                <TextBlock Style="{StaticResource Icon}" Text="&#xEA18;" FontSize="16" Foreground="{DynamicResource AccentFgBrush}" HorizontalAlignment="Center" />
             </Border>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
                 <TextBlock Text="Zapret GUI" Style="{StaticResource H1}" FontSize="18" VerticalAlignment="Center" />
@@ -74,22 +74,22 @@
                                 </BeginStoryboard>
                             </EventTrigger>
                         </Grid.Triggers>
-                        <Ellipse Stroke="#334155" StrokeThickness="2.5" />
-                        <Ellipse Stroke="{StaticResource GreenBrush}" StrokeThickness="2.5" StrokeDashArray="3.2 100" StrokeDashCap="Round" />
+                        <Ellipse Stroke="{DynamicResource BorderBrush}" StrokeThickness="2.5" />
+                        <Ellipse Stroke="{DynamicResource BlueBrush}" StrokeThickness="2.5" StrokeDashArray="3.2 100" StrokeDashCap="Round" />
                     </Grid>
-                    <TextBlock Text="{Binding BusyText}" Foreground="{StaticResource MutedBrush}" Margin="9,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding BusyText}" Foreground="{DynamicResource MutedBrush}" Margin="9,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
-                <Border Background="{StaticResource PurpleSoftBrush}" BorderBrush="{StaticResource PurpleBrush}" BorderThickness="1"
+                <Border Background="{DynamicResource PurpleSoftBrush}" BorderBrush="{DynamicResource PurpleBrush}" BorderThickness="1"
                         CornerRadius="10" Padding="8,2" Visibility="{Binding IsDryRun, Converter={StaticResource Vis}}"
                         ToolTip="Deneme modu: sisteme dokunulmuyor">
-                    <TextBlock Text="DENEME" Foreground="#DDD6FE" FontWeight="SemiBold" FontSize="11" />
+                    <TextBlock Text="DENEME" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" FontSize="11" />
                 </Border>
             </StackPanel>
         </Grid>
 
         <!-- ===== Uyarı bantları ===== -->
         <StackPanel Grid.Row="1">
-        <Border Background="{StaticResource AmberSoftBrush}" BorderBrush="{StaticResource AmberBrush}" BorderThickness="1"
+        <Border Background="{DynamicResource AmberSoftBrush}" BorderBrush="{DynamicResource AmberBrush}" BorderThickness="1"
                 CornerRadius="10" Padding="12,8" Margin="0,0,0,8"
                 Visibility="{Binding NeedsElevation, Converter={StaticResource Vis}}">
             <Grid>
@@ -98,11 +98,11 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="22" Foreground="{StaticResource AmberBrush}" />
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="22" Foreground="{DynamicResource AmberBrush}" />
                 <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
-                    <TextBlock Text="Yönetici izni gerekli" FontWeight="SemiBold" Foreground="#FDE68A" />
+                    <TextBlock Text="Yönetici izni gerekli" FontWeight="SemiBold" Foreground="{DynamicResource AmberBrush}" />
                     <TextBlock Text="Kurulum, servis ve DNS işlemleri yönetici izni ister. O zamana kadar sistem düğmeleri pasif."
-                               Style="{StaticResource Hint}" Foreground="#FCD34D" Margin="0,2,0,0" />
+                               Style="{StaticResource Hint}" Margin="0,2,0,0" />
                 </StackPanel>
                 <Button Grid.Column="2" Style="{StaticResource WarningButton}" Command="{Binding ElevateCommand}" AutomationProperties.Name="Yönetici olarak yeniden başlat">
                     <StackPanel Orientation="Horizontal">
@@ -113,17 +113,17 @@
             </Grid>
         </Border>
 
-        <Border Background="{StaticResource RedSoftBrush}" BorderBrush="{StaticResource RedBrush}" BorderThickness="1"
+        <Border Background="{DynamicResource RedSoftBrush}" BorderBrush="{DynamicResource RedBrush}" BorderThickness="1"
                 CornerRadius="10" Padding="12,8" Margin="0,0,0,8"
                 Visibility="{Binding HasJournalError, Converter={StaticResource Vis}}">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="22" Foreground="{StaticResource RedBrush}" />
-                <TextBlock Text="{Binding JournalErrorText}" Foreground="#FCA5A5" FontWeight="SemiBold" TextWrapping="Wrap"
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" FontSize="22" Foreground="{DynamicResource RedBrush}" />
+                <TextBlock Text="{Binding JournalErrorText}" Foreground="{DynamicResource RedBrush}" FontWeight="SemiBold" TextWrapping="Wrap"
                            VerticalAlignment="Center" Margin="14,0,0,0" />
             </StackPanel>
         </Border>
 
-        <Border Background="{StaticResource BlueSoftBrush}" BorderBrush="{StaticResource BlueBrush}" BorderThickness="1"
+        <Border Background="{DynamicResource BlueSoftBrush}" BorderBrush="{DynamicResource BlueBrush}" BorderThickness="1"
                 CornerRadius="10" Padding="12,8" Margin="0,0,0,8"
                 Visibility="{Binding IsFinding, Converter={StaticResource Vis}}">
             <Grid>
@@ -134,7 +134,7 @@
                 <StackPanel>
                     <TextBlock Text="{Binding FindText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Tarama ilerlemesi" />
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding FindPercent, Mode=OneWay}" Height="8" Margin="0,8,0,6"
-                                 Foreground="{StaticResource BlueBrush}" />
+                                 Foreground="{DynamicResource BlueBrush}" />
                     <TextBlock Text="{Binding FindEta}" Style="{StaticResource Hint}" />
                 </StackPanel>
                 <Button Grid.Column="1" Style="{StaticResource DangerButton}" Command="{Binding CancelFindCommand}"
@@ -188,7 +188,7 @@
                                             </Style>
                                         </Ellipse.Style>
                                     </Ellipse>
-                                    <Ellipse Width="44" Height="44" Fill="{StaticResource BgBrush}" Stroke="{DynamicResource StatusBrush}" StrokeThickness="2" />
+                                    <Ellipse Width="44" Height="44" Fill="{DynamicResource BgBrush}" Stroke="{DynamicResource StatusBrush}" StrokeThickness="2" />
                                     <TextBlock Style="{StaticResource Icon}" Text="{Binding StatusGlyph}" FontSize="20"
                                                Foreground="{DynamicResource StatusBrush}" HorizontalAlignment="Center" />
                                 </Grid>
@@ -224,7 +224,7 @@
                             <Button Style="{StaticResource BaseButton}" Command="{Binding AutoFindCommand}" AutomationProperties.Name="Otomatik bul" Margin="0,0,10,0"
                                     ToolTip="Önce hazır ayarları, tutmazsa derin tarama adaylarını dener; çalışanı bulup uygular.">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="14" Foreground="{StaticResource BlueBrush}" />
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="14" Foreground="{DynamicResource BlueBrush}" />
                                     <TextBlock Text="Otomatik bul" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
@@ -237,11 +237,11 @@
                                 </StackPanel>
                             </Button>
                         </WrapPanel>
-                        <Border Background="{StaticResource BlueSoftBrush}" CornerRadius="10" Padding="12,8" Margin="0,10,0,0"
+                        <Border Background="{DynamicResource BlueSoftBrush}" CornerRadius="10" Padding="12,8" Margin="0,10,0,0"
                                 HorizontalAlignment="Left" Visibility="{Binding AutoFindResult, Converter={StaticResource TextVis}}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="13" Foreground="{StaticResource BlueBrush}" />
-                                <TextBlock Text="Otomatik bul sonucu: " Margin="8,0,0,0" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="13" Foreground="{DynamicResource BlueBrush}" />
+                                <TextBlock Text="Otomatik bul sonucu: " Margin="8,0,0,0" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Text="{Binding AutoFindResult}" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
@@ -262,7 +262,8 @@
                     <!-- Basit -->
                     <TabItem Header="Basit">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <Grid Margin="0,0,6,0">
+                            <StackPanel Margin="0,0,6,0">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="10" />
@@ -281,7 +282,7 @@
                                     <Border Style="{StaticResource Card}">
                                         <StackPanel>
                                             <StackPanel Style="{StaticResource FieldHeader}">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8B1;" Foreground="{StaticResource GreenBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8B1;" Foreground="{DynamicResource GreenBrush}" Margin="0,0,9,0" />
                                                 <TextBlock Text="Hazır ayar" Style="{StaticResource Label}" />
                                             </StackPanel>
                                             <TextBlock Text="{x:Static help:Explanations.Preset}" Style="{StaticResource Hint}" Margin="0,0,0,9" />
@@ -293,7 +294,7 @@
                                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                                         <StackPanel>
                                             <StackPanel Style="{StaticResource FieldHeader}">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE71C;" Foreground="{StaticResource BlueBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE71C;" Foreground="{DynamicResource BlueBrush}" Margin="0,0,9,0" />
                                                 <TextBlock Text="Hangi sitelere uygulansın" Style="{StaticResource Label}" />
                                             </StackPanel>
                                             <RadioButton Style="{StaticResource OptionCard}" GroupName="Scope" IsChecked="{Binding ScopeListed}" Margin="0,2,0,8">
@@ -314,7 +315,7 @@
                                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                                         <StackPanel>
                                             <StackPanel Style="{StaticResource FieldHeader}">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE90F;" Foreground="{StaticResource AmberBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE90F;" Foreground="{DynamicResource AmberBrush}" Margin="0,0,9,0" />
                                                 <TextBlock Text="Seçenekler" Style="{StaticResource Label}" />
                                             </StackPanel>
                                             <Grid Margin="0,6,0,0">
@@ -358,7 +359,7 @@
                                     <Border Style="{StaticResource Card}">
                                         <StackPanel>
                                             <StackPanel Style="{StaticResource FieldHeader}">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Foreground="{StaticResource PurpleBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Foreground="{DynamicResource PurpleBrush}" Margin="0,0,9,0" />
                                                 <TextBlock Text="Site grupları" Style="{StaticResource Label}" />
                                             </StackPanel>
                                             <TextBlock Text="{x:Static help:Explanations.Groups}" Style="{StaticResource Hint}" Margin="0,0,0,10" />
@@ -380,7 +381,7 @@
                                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                                         <StackPanel>
                                             <StackPanel Style="{StaticResource FieldHeader}">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" Foreground="{StaticResource BlueBrush}" Margin="0,0,9,0" />
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" Foreground="{DynamicResource BlueBrush}" Margin="0,0,9,0" />
                                                 <TextBlock Text="Kendi sitelerim" Style="{StaticResource Label}" />
                                             </StackPanel>
                                             <TextBlock Text="{x:Static help:Explanations.UserDomains}" Style="{StaticResource Hint}" Margin="0,0,0,9" />
@@ -412,6 +413,62 @@
                                     </Border>
                                 </StackPanel>
                             </Grid>
+
+                            <!-- Görünüm: anında uygulanır, servise yazılmaz -->
+                            <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <StackPanel Style="{StaticResource FieldHeader}">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" Foreground="{DynamicResource PurpleBrush}" Margin="0,0,9,0" />
+                                        <TextBlock Text="Görünüm" Style="{StaticResource Label}" />
+                                    </StackPanel>
+                                    <TextBlock Text="Seçim hemen uygulanır ve kaydedilir; Uygula gerekmez." Style="{StaticResource Hint}" Margin="0,0,0,9" />
+
+                                    <TextBlock Text="Tema" FontWeight="SemiBold" Margin="0,2,0,6" />
+                                    <UniformGrid Columns="3">
+                                        <RadioButton Style="{StaticResource OptionCard}" GroupName="ThemeMode" IsChecked="{Binding ThemeLight}" Margin="0,0,8,0" AutomationProperties.Name="Açık">
+                                            <TextBlock Text="Açık" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource OptionCard}" GroupName="ThemeMode" IsChecked="{Binding ThemeDark}" Margin="0,0,8,0" AutomationProperties.Name="Koyu">
+                                            <TextBlock Text="Koyu" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource OptionCard}" GroupName="ThemeMode" IsChecked="{Binding ThemeSystem}" AutomationProperties.Name="Windows'a uy">
+                                            <TextBlock Text="Windows'a uy" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </RadioButton>
+                                    </UniformGrid>
+
+                                    <TextBlock Text="Palet" FontWeight="SemiBold" Margin="0,14,0,6" />
+                                    <ItemsControl ItemsSource="{Binding PaletteOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:PaletteOption}">
+                                                <RadioButton Style="{StaticResource PaletteTile}" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                        <ItemsControl ItemsSource="{Binding Dots}" Margin="0,7,0,0">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <StackPanel Orientation="Horizontal" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Ellipse Width="16" Height="16" Fill="{Binding}" Margin="0,0,5,0"
+                                                                             Stroke="{DynamicResource BorderBrush}" StrokeThickness="1" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </RadioButton>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            </StackPanel>
                         </ScrollViewer>
                     </TabItem>
 
@@ -426,7 +483,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="20" Foreground="{StaticResource BlueBrush}" />
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="20" Foreground="{DynamicResource BlueBrush}" />
                                         <StackPanel Grid.Column="1" Margin="12,0">
                                             <TextBlock Text="Derin tarama (blockcheck gibi, 15-30 dk)" Style="{StaticResource Label}" />
                                             <TextBlock Text="{x:Static help:Explanations.DeepScan}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
@@ -442,7 +499,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE943;" FontSize="20" Foreground="{StaticResource AmberBrush}" />
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE943;" FontSize="20" Foreground="{DynamicResource AmberBrush}" />
                                         <StackPanel Grid.Column="1" Margin="12,0">
                                             <TextBlock Text="Özel yöntem kullan" Style="{StaticResource Label}" />
                                             <TextBlock Text="{x:Static help:Explanations.UseCustom}" Style="{StaticResource Hint}" />
@@ -547,7 +604,7 @@
                                 <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                                     <StackPanel>
                                         <StackPanel Style="{StaticResource FieldHeader}">
-                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE756;" Foreground="{StaticResource GreenBrush}" Margin="0,0,9,0" />
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE756;" Foreground="{DynamicResource GreenBrush}" Margin="0,0,9,0" />
                                             <TextBlock Text="Önizleme" Style="{StaticResource Label}" />
                                         </StackPanel>
                                         <TextBlock Text="Servise yazılacak tam argüman satırı." Style="{StaticResource Hint}" Margin="0,0,0,9" />
@@ -555,10 +612,10 @@
                                                  FontFamily="{StaticResource MonoFont}" FontSize="12" MinHeight="70">
                                             <TextBox.Style>
                                                 <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                                    <Setter Property="Foreground" Value="#86EFAC" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource GreenBrush}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding PreviewOk}" Value="False">
-                                                            <Setter Property="Foreground" Value="{StaticResource RedBrush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource RedBrush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -601,14 +658,14 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid>
-                    <ToggleButton x:Name="LogToggle" HorizontalAlignment="Left" AutomationProperties.Name="Kayıt" Foreground="{StaticResource MutedBrush}" Background="Transparent" BorderThickness="0">
+                    <ToggleButton x:Name="LogToggle" HorizontalAlignment="Left" AutomationProperties.Name="Kayıt" Foreground="{DynamicResource MutedBrush}" Background="Transparent" BorderThickness="0">
                         <ToggleButton.Template>
                             <ControlTemplate TargetType="ToggleButton">
                                 <Border Background="Transparent" Padding="2,3" Cursor="Hand">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="14" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE8FD;" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
                                         <TextBlock Text="Kayıt" Style="{StaticResource Label}" Margin="8,0,0,0" />
-                                        <TextBlock x:Name="Arrow" Text="&#x25B8;" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="Arrow" Text="&#x25B8;" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                                     </StackPanel>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -648,19 +705,19 @@
                                     <ColumnDefinition Width="70" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Time}" Foreground="#64748B" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                                <TextBlock Text="{Binding Time}" Foreground="{DynamicResource MutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
                                 <TextBlock x:Name="Msg" Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
-                                           FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextBrush}" />
+                                           FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.DryRun}">
-                                    <Setter TargetName="Msg" Property="Foreground" Value="#C4B5FD" />
+                                    <Setter TargetName="Msg" Property="Foreground" Value="{DynamicResource BlueBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.Success}">
-                                    <Setter TargetName="Msg" Property="Foreground" Value="#86EFAC" />
+                                    <Setter TargetName="Msg" Property="Foreground" Value="{DynamicResource GreenBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.Error}">
-                                    <Setter TargetName="Msg" Property="Foreground" Value="#FCA5A5" />
+                                    <Setter TargetName="Msg" Property="Foreground" Value="{DynamicResource RedBrush}" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

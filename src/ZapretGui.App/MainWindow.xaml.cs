@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using ZapretGui.App.Infrastructure;
 using ZapretGui.App.ViewModels;
 
 namespace ZapretGui.App;
@@ -13,20 +14,44 @@ public partial class MainWindow : Window
     private static readonly Duration ColorFade = new(TimeSpan.FromMilliseconds(150));
 
     private readonly MainViewModel _vm;
+    private readonly ThemeManager _theme;
     // Kodda oluşturulan (dondurulmamış) fırça; durum değişiminde rengi 150 ms'de geçer.
     private readonly SolidColorBrush _statusBrush;
 
-    public MainWindow(MainViewModel vm)
+    public MainWindow(MainViewModel vm, ThemeManager theme)
     {
         _vm = vm;
-        _statusBrush = new SolidColorBrush(vm.StatusColor);
+        _theme = theme;
+        _statusBrush = new SolidColorBrush(StatusColor());
         Resources["StatusBrush"] = _statusBrush;
         InitializeComponent();
         DataContext = vm;
 
         vm.PropertyChanged += OnViewModelChanged;
+        theme.Changed += OnThemeChanged;
+        Closed += (_, _) => theme.Changed -= OnThemeChanged;
         ((INotifyCollectionChanged)vm.Log).CollectionChanged += OnLogChanged;
         Loaded += async (_, _) => await vm.InitializeAsync();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _theme.ApplyTitleBar(this);
+    }
+
+    private Color StatusColor()
+    {
+        var s = _theme.Current.Semantic;
+        var hex = _vm.StatusTone switch { StatusTone.Good => s.Green, StatusTone.Warn => s.Amber, _ => s.Gray };
+        return (Color)ColorConverter.ConvertFromString(hex);
+    }
+
+    // Tema değişince durum rengi anında yeni temaya geçer (animasyonsuz).
+    private void OnThemeChanged()
+    {
+        _statusBrush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+        _statusBrush.Color = StatusColor();
     }
 
     private bool _closeApproved, _closeAsking;
@@ -52,8 +77,8 @@ public partial class MainWindow : Window
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.StatusColor))
-            _statusBrush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(_vm.StatusColor, ColorFade));
+        if (e.PropertyName == nameof(MainViewModel.StatusTone))
+            _statusBrush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(StatusColor(), ColorFade));
     }
 
     private void OnLogChanged(object? sender, NotifyCollectionChangedEventArgs e)
