@@ -22,6 +22,9 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
     public async Task InstallAsync(AppSettings s, IProgress<string> progress, CancellationToken ct)
     {
         if (journal.Entries.Any(c => c is ServiceCreated { Name: ZapretService })) throw new InstallException("Zaten kurulu; Uygula'yı kullanın.");
+        if (ops.HasPendingDeleteUnder(p.Root))
+            throw new InstallException("Önce bilgisayarı yeniden başlatın: önceki kaldırmadan kalan dosyalar yeniden başlatmada silinecek; " +
+                "şimdi kurarsanız yeni kurulum da silinebilir.");
 
         progress.Report("Çakışmalar denetleniyor…");
         var conflicts = ops.ConflictingWinDivertServices();
@@ -45,8 +48,9 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
         WriteConfig(s);
 
         progress.Report("Servis kuruluyor…");
-        journal.Record(new ServiceCreated(ZapretService));
+        // Geri alırken sondan başa gidilir: önce zapretgui (winws) durur, sonra WinDivert sürücüsü silinir.
         journal.Record(new WinDivertUsed());
+        journal.Record(new ServiceCreated(ZapretService));
         await RunKurAsync(progress);
     }
 
@@ -68,11 +72,20 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
         progress.Report("Ayarlar ve betikler yazılıyor…");
         WriteConfig(s);
 
+        await RemoveOldServiceAsync(progress);
         progress.Report("Servis yeniden kuruluyor…");
         await RunKurAsync(progress);
     }
 
     public void Stop() => ops.RunBat(Bat("durdur.bat"));
+
+    /// <summary>durdur.bat'ı çalıştırır ve servis gerçekten duruncaya kadar bekler (sc stop beklemeden döner).</summary>
+    public async Task StopAsync()
+    {
+        ops.RunBat(Bat("durdur.bat"));
+        if (!await WaitForAsync(() => ops.ServiceState(ZapretService) is not ("RUNNING" or "STOP_PENDING" or "START_PENDING"), 20, TimeSpan.FromMilliseconds(500)))
+            throw new InstallException("zapret servisi zamanında durmadı.");
+    }
 
     public void Start() => ops.RunBat(Bat("baslat.bat"));
 
@@ -103,6 +116,11 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
         if (!await WaitRunningAsync(DnsService))
             throw new InstallException("dnscrypt-proxy servisi çalışmadı; DNS değiştirilmedi.");
 
+        progress.Report("dnscrypt-proxy'nin DNS sorgularını yanıtlaması bekleniyor…");
+        if (!await WaitForAsync(ops.LocalDnsResolves, 10, TimeSpan.FromSeconds(3)))
+            throw new InstallException("dnscrypt-proxy çalışıyor ama DNS sorgularını yanıtlamıyor; DNS değiştirilmedi " +
+                "(internetiniz olduğu gibi duruyor). Ağınız şifreli DNS'i engelliyor olabilir; Şifreli DNS'i kapatıp yeniden deneyin.");
+
         progress.Report("DNS yerel sunucuya yönlendiriliyor…");
         foreach (var d in ops.CaptureDns())
         {
@@ -111,14 +129,28 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
         }
     }
 
-    private async Task<bool> WaitRunningAsync(string service)
+    private Task<bool> WaitRunningAsync(string service)
+        => WaitForAsync(() => ops.ServiceState(service) == "RUNNING", 10, TimeSpan.FromMilliseconds(500));
+
+    private async Task<bool> WaitForAsync(Func<bool> condition, int tries, TimeSpan interval)
     {
-        for (var i = 0; i < 10; i++)
+        for (var i = 0; i < tries; i++)
         {
-            if (ops.ServiceState(service) == "RUNNING") return true;
-            await _delay(TimeSpan.FromMilliseconds(500));
+            if (condition()) return true;
+            await _delay(interval);
         }
         return false;
+    }
+
+    /// <summary>Apply'da eski servis çalışırken kur.bat'ın sc delete/create'i 1072'ye takılır; önce durdurup tamamen kaybolmasını bekle.</summary>
+    private async Task RemoveOldServiceAsync(IProgress<string> progress)
+    {
+        if (ops.ServiceState(ZapretService) is null) return;
+        progress.Report("Eski servis kaldırılıyor…");
+        try { ops.DeleteService(ZapretService); }
+        catch (InvalidOperationException e) { throw new InstallException("Eski zapret servisi kaldırılamadı: " + e.Message); }
+        if (!await WaitForAsync(() => ops.ServiceState(ZapretService) is null, 20, TimeSpan.FromMilliseconds(500)))
+            throw new InstallException("Eski zapret servisi silinmeyi bekliyor; services.msc açıksa kapatıp Uygula'yı yeniden deneyin.");
     }
 
     private void WriteConfig(AppSettings s)
@@ -133,6 +165,6 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
         var result = ops.RunBat(Bat("kur.bat"));
         progress.Report("Servisin çalışması bekleniyor…");
         if (await WaitRunningAsync(ZapretService)) return;
-        throw new InstallException("zapret servisi çalışmadı. kur.bat çıktısı: " + result.Output);
+        throw new InstallException($"zapret servisi çalışmadı. kur.bat çıkış kodu {result.ExitCode}, çıktısı: " + result.Output);
     }
 }

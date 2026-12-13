@@ -49,12 +49,14 @@ public class InstallerTests : IDisposable
         var calls = _ops.Calls.Where(c => !c.StartsWith("ServiceState")).ToList();
         Assert.Equal(new[]
         {
+            "HasPendingDeleteUnder:" + _p.Root,
             "ConflictingWinDivertServices",
             "AddDefenderExclusion:" + _p.Root,
             "HasDefenderExclusion:" + _p.Root,
             "Fetch:engine",
             "Fetch:dns",
             "InstallDnsCrypt:" + _p.Dns,
+            "LocalDnsResolves",
             "CaptureDns",
             "SetDnsLocal:3",
             "SetDnsLocal:4",
@@ -63,7 +65,7 @@ public class InstallerTests : IDisposable
         Assert.Equal(new[]
         {
             "FilesCreated", "DefenderExclusionAdded", "ServiceCreated", "DnsChanged", "DnsChanged",
-            "ServiceCreated", "WinDivertUsed",
+            "WinDivertUsed", "ServiceCreated",
         }, _journal.Entries.Select(e => e.GetType().Name));
         Assert.True(File.Exists(_p.SettingsFile));
         Assert.True(Make().Status().Installed);
@@ -104,7 +106,7 @@ public class InstallerTests : IDisposable
         var ex = await Assert.ThrowsAsync<ConflictException>(() => Make().InstallAsync(new AppSettings(), NoProgress, default));
 
         Assert.Equal(new[] { "GoodbyeDPI" }, ex.Services);
-        Assert.Equal(new[] { "ConflictingWinDivertServices" }, _ops.Calls);
+        Assert.Equal(new[] { "HasPendingDeleteUnder:" + _p.Root, "ConflictingWinDivertServices" }, _ops.Calls);
         Assert.Empty(_journal.Entries);
         Assert.False(Directory.Exists(_p.Root));
     }
@@ -184,5 +186,146 @@ public class InstallerTests : IDisposable
         var ex = await Assert.ThrowsAsync<InstallException>(() => Make().ApplyAsync(new AppSettings(), NoProgress, default));
         Assert.Equal("Önce Kur'u kullanın.", ex.Message);
         Assert.Empty(_ops.Calls);
+    }
+
+    private void MarkInstalled(bool withDns = false)
+    {
+        _journal.Record(new ServiceCreated("zapretgui"));
+        if (!withDns) return;
+        _journal.Record(new ServiceCreated("dnscrypt-proxy"));
+        foreach (var d in _ops.DnsSnapshot) _journal.Record(d);
+    }
+
+    [Fact]
+    public async Task Apply_removes_running_service_and_waits_until_gone_before_kur()
+    {
+        MarkInstalled();
+        _ops.LingerPolls = 3;
+        await Make().ApplyAsync(new AppSettings { DnsCrypt = false }, NoProgress, default);
+
+        var del = _ops.Calls.IndexOf("DeleteService:zapretgui");
+        var kur = _ops.Calls.IndexOf("RunBat:" + Path.Combine(_p.Scripts, "kur.bat"));
+        Assert.True(del >= 0 && kur > del);
+        Assert.True(_ops.Calls.Skip(del).Take(kur - del).Count(c => c == "ServiceState:zapretgui") >= 4);
+    }
+
+    [Fact]
+    public async Task Apply_aborts_without_kur_when_old_service_never_disappears()
+    {
+        MarkInstalled();
+        _ops.RealisticServices = false;
+        _ops.ServiceStates["zapretgui"] = "STOP_PENDING";
+        var ex = await Assert.ThrowsAsync<InstallException>(() => Make().ApplyAsync(new AppSettings { DnsCrypt = false }, NoProgress, default));
+        Assert.Contains("silinmeyi bekliyor", ex.Message);
+        Assert.DoesNotContain(_ops.Calls, c => c.StartsWith("RunBat:"));
+        Assert.Contains(_journal.Entries, e => e is ServiceCreated { Name: "zapretgui" });
+    }
+
+    [Fact]
+    public async Task Apply_when_service_missing_skips_delete()
+    {
+        MarkInstalled();
+        _ops.ServiceStates.Remove("zapretgui");
+        await Make().ApplyAsync(new AppSettings { DnsCrypt = false }, NoProgress, default);
+        Assert.DoesNotContain("DeleteService:zapretgui", _ops.Calls);
+    }
+
+    [Fact]
+    public async Task Dns_not_resolving_aborts_before_any_adapter_change()
+    {
+        _ops.ResolveFailures = 1000;
+        var ex = await Assert.ThrowsAsync<InstallException>(() => Make().InstallAsync(new AppSettings(), NoProgress, default));
+        Assert.Contains("DNS değiştirilmedi", ex.Message);
+        Assert.Equal(10, _ops.Calls.Count(c => c == "LocalDnsResolves"));
+        Assert.DoesNotContain(_ops.Calls, c => c == "CaptureDns" || c.StartsWith("SetDnsLocal"));
+        Assert.DoesNotContain(_journal.Entries, e => e is DnsChanged);
+        Assert.Contains(_journal.Entries, e => e is ServiceCreated { Name: "dnscrypt-proxy" });
+    }
+
+    [Fact]
+    public async Task Dns_resolving_after_brief_retry_proceeds()
+    {
+        _ops.ResolveFailures = 3;
+        await Make().InstallAsync(new AppSettings(), NoProgress, default);
+        Assert.Equal(4, _ops.Calls.Count(c => c == "LocalDnsResolves"));
+        Assert.Contains("SetDnsLocal:3", _ops.Calls);
+    }
+
+    [Fact]
+    public async Task Dns_retry_after_resolve_failure_reuses_service_and_succeeds()
+    {
+        var inst = Make();
+        _ops.ResolveFailures = 1000;
+        await Assert.ThrowsAsync<InstallException>(() => inst.InstallAsync(new AppSettings(), NoProgress, default));
+        _ops.ResolveFailures = 0;
+        _ops.Calls.Clear();
+        await inst.InstallAsync(new AppSettings(), NoProgress, default);
+        Assert.DoesNotContain(_ops.Calls, c => c.StartsWith("InstallDnsCrypt"));
+        Assert.Contains("SetDnsLocal:3", _ops.Calls);
+    }
+
+    [Fact]
+    public async Task Install_blocked_while_delete_on_reboot_pending()
+    {
+        _ops.PendingDelete = true;
+        var ex = await Assert.ThrowsAsync<InstallException>(() => Make().InstallAsync(new AppSettings(), NoProgress, default));
+        Assert.Contains("Önce bilgisayarı yeniden başlatın", ex.Message);
+        Assert.Equal(new[] { "HasPendingDeleteUnder:" + _p.Root }, _ops.Calls);
+        Assert.Empty(_journal.Entries);
+        Assert.False(Directory.Exists(_p.Root));
+    }
+
+    [Fact]
+    public async Task Uninstall_stops_zapretgui_before_deleting_windivert()
+    {
+        var inst = Make();
+        await inst.InstallAsync(new AppSettings(), NoProgress, default);
+        _ops.Calls.Clear();
+        inst.Uninstall();
+        Assert.True(_ops.Calls.IndexOf("DeleteService:zapretgui") < _ops.Calls.IndexOf("DeleteService:WinDivert"));
+    }
+
+    [Fact]
+    public async Task Uninstall_reports_reboot_pending_honestly()
+    {
+        var inst = Make();
+        await inst.InstallAsync(new AppSettings(), NoProgress, default);
+        _ops.DeleteScheduledOnly = true;
+        var report = inst.Uninstall();
+        Assert.True(report.RebootPending);
+        Assert.DoesNotContain(report.Done, d => d.StartsWith("Klasör silindi"));
+        Assert.Contains(report.Done, d => d.Contains("yeniden başlatmada silinecek") && d.Contains("Kur'a basmayın"));
+    }
+
+    [Fact]
+    public async Task Stop_async_waits_until_service_stopped()
+    {
+        _ops.StateSequences["zapretgui"] = new Queue<string?>(new[] { "RUNNING", "STOP_PENDING", "STOP_PENDING", "STOPPED" });
+        await Make().StopAsync();
+        Assert.Equal("STOPPED", _ops.ServiceStates["zapretgui"]);
+        Assert.Equal(4, _ops.Calls.Count(c => c == "ServiceState:zapretgui"));
+        Assert.Contains("RunBat:" + Path.Combine(_p.Scripts, "durdur.bat"), _ops.Calls);
+    }
+
+    [Fact]
+    public async Task Stop_async_throws_if_service_keeps_running()
+    {
+        _ops.ServiceStates["zapretgui"] = "STOP_PENDING";
+        var ex = await Assert.ThrowsAsync<InstallException>(() => Make().StopAsync());
+        Assert.Contains("durmadı", ex.Message);
+    }
+
+    [Fact]
+    public async Task Apply_dns_off_with_failed_restore_keeps_resolver_and_throws()
+    {
+        MarkInstalled(withDns: true);
+        _ops.ThrowOn.Add("RestoreDns:4");
+        var ex = await Assert.ThrowsAsync<InstallException>(() => Make().ApplyAsync(new AppSettings { DnsCrypt = false }, NoProgress, default));
+        Assert.Contains("DNS geri yükleme", ex.Message);
+        Assert.DoesNotContain("DeleteService:dnscrypt-proxy", _ops.Calls);
+        Assert.Contains(_journal.Entries, e => e is ServiceCreated { Name: "dnscrypt-proxy" });
+        Assert.Contains(_journal.Entries, e => e is DnsChanged { IfIndex: 4 });
+        Assert.DoesNotContain(_journal.Entries, e => e is DnsChanged { IfIndex: 3 });
+        Assert.DoesNotContain(_ops.Calls, c => c.StartsWith("RunBat:"));
     }
 }

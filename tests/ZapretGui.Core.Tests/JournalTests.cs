@@ -164,4 +164,32 @@ public class JournalTests : IDisposable
         Assert.Contains(JournalPath, e.Message);
         Assert.Equal(content, File.ReadAllText(JournalPath));
     }
+
+    [Fact]
+    public void Failed_dns_restore_keeps_resolver_and_files()
+    {
+        var j = new ChangeJournal(JournalPath);
+        j.Record(new FilesCreated(@"C:\Z"));
+        j.Record(new DefenderExclusionAdded(@"C:\Z"));
+        j.Record(new ServiceCreated("dnscrypt-proxy"));
+        j.Record(new DnsChanged("{g}", 7, true, Array.Empty<string>(), Array.Empty<string>()));
+        var ops = new FakeSystemOps();
+        ops.ThrowOn.Add("RestoreDns:7");
+
+        var report = j.UndoAll(ops);
+
+        Assert.DoesNotContain("DeleteService:dnscrypt-proxy", ops.Calls);
+        Assert.DoesNotContain(ops.Calls, c => c.StartsWith("DeleteFolderOrScheduleOnReboot"));
+        Assert.Contains("RemoveDefenderExclusion:C:\\Z", ops.Calls);
+        Assert.Equal(3, report.Failed.Count);
+        Assert.Contains(report.Failed, f => f.StartsWith("Atlandı:") && f.Contains("dnscrypt-proxy"));
+        Assert.Equal(new Change[] { new FilesCreated(@"C:\Z"), new ServiceCreated("dnscrypt-proxy"), new DnsChanged("{g}", 7, true, Array.Empty<string>(), Array.Empty<string>()) },
+            j.Entries.ToArray());
+
+        // Yeniden deneme: bu sefer DNS geri yüklenir ve geri kalan her şey silinir.
+        ops.ThrowOn.Clear();
+        var retry = j.UndoAll(ops);
+        Assert.Empty(retry.Failed);
+        Assert.Empty(j.Entries);
+    }
 }

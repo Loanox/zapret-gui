@@ -44,11 +44,11 @@ public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystem
     private static (ChangeJournal Journal, string? Error) OpenJournal(Paths paths)
     {
         try { return (new ChangeJournal(paths.JournalFile), null); }
-        catch (JournalCorruptException e)
+        catch (Exception e) when (e is JournalCorruptException or IOException or UnauthorizedAccessException)
         {
             // Güvenli modda hiçbir işlem çalışmadığı için bu boş kayıt hiç yazılmaz; asıl dosya korunur.
             var unused = Path.Combine(Path.GetTempPath(), "ZapretGUI-guvenli-mod-" + Guid.NewGuid().ToString("N"), "kullanilmaz.json");
-            return (new ChangeJournal(unused), e.Path);
+            return (new ChangeJournal(unused), e is JournalCorruptException c ? c.Path : paths.JournalFile);
         }
     }
 }

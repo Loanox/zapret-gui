@@ -30,6 +30,7 @@ public static class ScriptWriter
             "sc stop zapretgui >nul 2>&1",
             "sc delete zapretgui >nul 2>&1",
             create,
+            "if errorlevel 1 exit /b 1",
             "sc description zapretgui \"Zapret GUI - DPI aşma\"",
             "sc start zapretgui");
         Write(paths, "baslat.bat", "sc start zapretgui");

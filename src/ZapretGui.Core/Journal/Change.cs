@@ -16,6 +16,6 @@ public record ServiceCreated(string Name) : Change;
 
 public record WinDivertUsed : Change;
 
-public record DnsChanged(string InterfaceGuid, int IfIndex, bool WasDhcp, string[] PreviousV4, string[] PreviousV6) : Change;
+public record DnsChanged(string InterfaceGuid, int IfIndex, bool WasDhcp, string[] PreviousV4, string[] PreviousV6, string Name = "") : Change;
 
 public record FilesCreated(string Root) : Change;

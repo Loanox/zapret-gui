@@ -91,14 +91,23 @@ public sealed class DryRunSystemOps(Action<string> log) : ISystemOps
         lock (_gate) _services.Remove("dnscrypt-proxy");
     }
 
-    public void DeleteFolderOrScheduleOnReboot(string path)
+    public bool DeleteFolderOrScheduleOnReboot(string path)
     {
         if (!DryRunPaths.IsUnderTemp(path))
         {
             Log($"DeleteFolderOrScheduleOnReboot {path} → TEMP dışında, silinmedi");
-            return;
+            return true;
         }
         Log($"DeleteFolderOrScheduleOnReboot {path}");
         if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        return true;
+    }
+
+    public bool HasPendingDeleteUnder(string root) => false;
+
+    public bool LocalDnsResolves()
+    {
+        Log("LocalDnsResolves → evet");
+        return true;
     }
 }

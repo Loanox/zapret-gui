@@ -16,5 +16,12 @@ public interface ISystemOps
     void RestoreDns(DnsChanged d);
     void InstallDnsCrypt(string dnsDir);
     void UninstallDnsCrypt(string dnsDir);
-    void DeleteFolderOrScheduleOnReboot(string path);
+    /// <summary>true: klasör şimdi silindi (ya da yoktu). false: kilitli dosyalar yeniden başlatmada silinecek.</summary>
+    bool DeleteFolderOrScheduleOnReboot(string path);
+
+    /// <summary>Bu klasör için yeniden başlatmada silinmeyi bekleyen kayıt var mı?</summary>
+    bool HasPendingDeleteUnder(string root);
+
+    /// <summary>dnscrypt-proxy (127.0.0.1:53) gerçekten bir adı çözüyor mu?</summary>
+    bool LocalDnsResolves();
 }

@@ -41,7 +41,7 @@ public class SystemOpsTests
     {
         var r = new ScriptedRunner().When("sc stop", 1060).When("sc delete", 1060);
         Make(r).DeleteService("WinDivert");
-        Assert.Equal(new[] { "sc stop WinDivert", "sc delete WinDivert" }, r.Calls);
+        Assert.Equal(new[] { "sc stop WinDivert", "sc query WinDivert", "sc delete WinDivert" }, r.Calls);
 
         var bad = new ScriptedRunner().When("sc stop", 1062).When("sc delete", 5, "Erişim engellendi");
         var ex = Assert.Throws<InvalidOperationException>(() => Make(bad).DeleteService("x"));
@@ -58,11 +58,12 @@ public class SystemOpsTests
         ops.RestoreDns(new DnsChanged("g3", 3, false, Array.Empty<string>(), Array.Empty<string>()));
         ops.SetDnsLocal(7);
         const string p = "powershell.exe -NoProfile -NonInteractive -Command \"";
+        string Find(string g) => $"$a = Get-NetAdapter -IncludeHidden | Where-Object {{ $_.InterfaceGuid -eq '{g}' }} | Select-Object -First 1; if (-not $a) {{ Write-Output 'ADAPTER_YOK'; exit 0 }}; $i = $a.ifIndex; ";
         Assert.Equal(new[]
         {
-            p + "Set-DnsClientServerAddress -InterfaceIndex 7 -ResetServerAddresses\"",
-            p + "Set-DnsClientServerAddress -InterfaceIndex 9 -ServerAddresses ('8.8.8.8','8.8.4.4','2001:4860:4860::8888')\"",
-            p + "Set-DnsClientServerAddress -InterfaceIndex 3 -ResetServerAddresses\"",
+            p + Find("g1") + "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses\"",
+            p + Find("g2") + "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses; Set-DnsClientServerAddress -InterfaceIndex $i -ServerAddresses ('8.8.8.8','8.8.4.4','2001:4860:4860::8888')\"",
+            p + Find("g3") + "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses\"",
             p + "Set-DnsClientServerAddress -InterfaceIndex 7 -ServerAddresses ('127.0.0.1','::1')\"",
         }, dry.Log);
     }
@@ -191,7 +192,7 @@ public class SystemOpsTests
     {
         var r = new ScriptedRunner().When("sc stop", 1062).When("sc delete", 1072);
         Make(r).DeleteService("WinDivert");
-        Assert.Equal(new[] { "sc stop WinDivert", "sc delete WinDivert" }, r.Calls);
+        Assert.Equal(new[] { "sc stop WinDivert", "sc query WinDivert", "sc delete WinDivert" }, r.Calls);
     }
 
     [Fact]
@@ -211,5 +212,81 @@ public class SystemOpsTests
             "{\"IfIndex\":7,\"Guid\":\"{G1}\",\"V4\":{\"value\":[\"8.8.8.8\"],\"Count\":1},\"V6\":[]}");
         var ex = Assert.Throws<InvalidOperationException>(() => Make(r).CaptureDns());
         Assert.Contains("V4", ex.Message);
+    }
+
+    private static WindowsSystemOps MakeFast(ICommandRunner r, List<TimeSpan>? sleeps = null, IRegistryReader? reg = null)
+        => new(r, reg ?? new FakeRegistryReader(), d => sleeps?.Add(d));
+
+    [Fact]
+    public void Delete_service_waits_for_stopped_before_sc_delete()
+    {
+        var r = new ScriptedRunner()
+            .When("sc stop", 0)
+            .WhenSequence("sc query", (0, "STATE : 3  STOP_PENDING"), (0, "STATE : 3  STOP_PENDING"), (0, "        STATE              : 1  STOPPED"));
+        var sleeps = new List<TimeSpan>();
+        MakeFast(r, sleeps).DeleteService("zapretgui");
+        Assert.Equal(new[] { "sc stop zapretgui", "sc query zapretgui", "sc query zapretgui", "sc query zapretgui", "sc delete zapretgui" }, r.Calls);
+        Assert.Equal(2, sleeps.Count);
+    }
+
+    [Fact]
+    public void Delete_service_that_never_stops_is_not_deleted_and_reports()
+    {
+        var r = new ScriptedRunner().When("sc stop", 0).When("sc query", 0, "        STATE              : 3  STOP_PENDING");
+        var ex = Assert.Throws<InvalidOperationException>(() => MakeFast(r).DeleteService("zapretgui"));
+        Assert.Contains("durmadı", ex.Message);
+        Assert.DoesNotContain(r.Calls, c => c.StartsWith("sc delete"));
+    }
+
+    [Fact]
+    public void Dns_revert_without_guid_falls_back_to_recorded_index_and_resets_before_static()
+    {
+        var dry = new DryRunRunner();
+        var ops = Make(dry);
+        ops.RestoreDns(new DnsChanged("", 5, false, new[] { "9.9.9.9" }, Array.Empty<string>()));
+        Assert.Single(dry.Log);
+        Assert.Contains("$i = 5; Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses; Set-DnsClientServerAddress -InterfaceIndex $i -ServerAddresses ('9.9.9.9')", dry.Log[0]);
+        Assert.DoesNotContain("Get-NetAdapter", dry.Log[0]);
+    }
+
+    [Fact]
+    public void Dns_revert_resolves_current_index_from_recorded_guid()
+    {
+        var dry = new DryRunRunner();
+        Make(dry).RestoreDns(new DnsChanged("{abc-1}", 14, true, Array.Empty<string>(), Array.Empty<string>()));
+        Assert.Contains("InterfaceGuid -eq '{abc-1}'", dry.Log[0]);
+        Assert.DoesNotContain("InterfaceIndex 14", dry.Log[0]);
+    }
+
+    [Fact]
+    public void Local_dns_resolves_reflects_probe_output()
+    {
+        Assert.True(MakeFast(new ScriptedRunner().When("powershell.exe", 0, "OK\r\n")).LocalDnsResolves());
+        Assert.False(MakeFast(new ScriptedRunner().When("powershell.exe", 0, "FAIL")).LocalDnsResolves());
+        Assert.False(MakeFast(new ScriptedRunner().When("powershell.exe", 1, "OK")).LocalDnsResolves());
+        var r = new ScriptedRunner().When("powershell.exe", 0, "OK");
+        MakeFast(r).LocalDnsResolves();
+        Assert.Contains("-Server 127.0.0.1", r.Calls[0]);
+    }
+
+    [Fact]
+    public void Pending_delete_is_detected_from_registry()
+    {
+        const string key = @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";
+        var reg = new FakeRegistryReader();
+        var ops = MakeFast(new ScriptedRunner(), reg: reg);
+        Assert.False(ops.HasPendingDeleteUnder(@"C:\Program Files\ZapretGUI"));
+        reg.Multi[(key, "PendingFileRenameOperations")] = new[] { @"\??\C:\Windows\Temp\x", "", @"\??\C:\PROGRAM FILES\ZapretGUI\engine\winws.exe", "" };
+        Assert.True(ops.HasPendingDeleteUnder(@"C:\Program Files\ZapretGUI"));
+        Assert.False(ops.HasPendingDeleteUnder(@"C:\Other"));
+    }
+
+    [Fact]
+    public void Capture_reads_adapter_name()
+    {
+        var json = "{\"IfIndex\":14,\"Name\":\"Wi-Fi\",\"Guid\":\"{g}\",\"V4\":[\"1.1.1.1\"],\"V6\":[]}";
+        var r = new ScriptedRunner().When("powershell.exe", 0, json);
+        var d = Assert.Single(MakeFast(r).CaptureDns());
+        Assert.Equal("Wi-Fi", d.Name);
     }
 }

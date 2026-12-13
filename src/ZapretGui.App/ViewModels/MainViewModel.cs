@@ -53,7 +53,7 @@ public sealed class MainViewModel : ObservableObject
     public bool CanUseSystem => (_svc.IsAdmin || _svc.DryRun) && _svc.JournalError is null;
     public bool HasJournalError => _svc.JournalError is not null;
     public string JournalErrorText => _svc.JournalError is { } p
-        ? $"Değişiklik kaydı bozuk: {p}. Dosyaya dokunulmadı; sistem düğmeleri kapalı."
+        ? $"Değişiklik kaydı okunamadı ya da bozuk: {p}. Dosyaya dokunulmadı; sistem düğmeleri kapalı."
         : "";
     public string WindowTitle => _svc.DryRun ? "Zapret GUI · DENEME MODU" : "Zapret GUI";
     public ObservableCollection<LogLine> Log => _log.Lines;
@@ -536,7 +536,7 @@ public sealed class MainViewModel : ObservableObject
             if (installed)
             {
                 _log.Write("Denemeler için servis durduruluyor.");
-                await Task.Run(_svc.Installer.Stop);
+                await _svc.Installer.StopAsync();
             }
 
             Core.Probe.AutoFindResult r;
@@ -591,7 +591,7 @@ public sealed class MainViewModel : ObservableObject
             var list = await Task.Run(_svc.Ops.CaptureDns);
             adapters = list.Count == 0
                 ? "• (internete bağlı bağdaştırıcı bulunamadı)"
-                : string.Join("\n", list.Select(d => $"• Arayüz {d.IfIndex} · şu anki DNS: " +
+                : string.Join("\n", list.Select(d => $"• {(string.IsNullOrEmpty(d.Name) ? $"Arayüz {d.IfIndex}" : d.Name)} · şu anki DNS: " +
                     (d.WasDhcp ? "otomatik (DHCP)" : string.Join(", ", d.PreviousV4.Concat(d.PreviousV6))) ));
         }
         catch (Exception e)
@@ -629,8 +629,10 @@ public sealed class MainViewModel : ObservableObject
 
             var text = "Geri alınanlar:\n" + (report.Done.Count > 0 ? "• " + string.Join("\n• ", report.Done) : "(yok)");
             if (report.Failed.Count > 0) text += "\n\nGeri alınamayanlar:\n• " + string.Join("\n• ", report.Failed);
+            if (report.RebootPending)
+                text += "\n\nKilitli dosyalar yeniden başlatmada silinecek. Bilgisayarı yeniden başlatmadan Kur'a basmayın.";
             MessageBox.Show(text, "Tamamen kaldır", MessageBoxButton.OK,
-                report.Failed.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                report.Failed.Count > 0 || report.RebootPending ? MessageBoxImage.Warning : MessageBoxImage.Information);
         });
     }
 

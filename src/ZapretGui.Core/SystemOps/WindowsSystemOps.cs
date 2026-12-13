@@ -15,7 +15,7 @@ public sealed class WindowsSystemOps : ISystemOps
         { "GoodbyeDPI", "zapret", "winws1", "winws2", "Monkey", "Monkey64", "dnsredir" };
 
     private const string CaptureScript =
-        "Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { [pscustomobject]@{ IfIndex = $_.InterfaceIndex; Guid = $_.NetAdapter.InterfaceGuid; V4 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses | Where-Object { $_ }); V6 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv6).ServerAddresses | Where-Object { $_ }) } } | ConvertTo-Json -Depth 3 -Compress";
+        "Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { [pscustomobject]@{ IfIndex = $_.InterfaceIndex; Name = $_.InterfaceAlias; Guid = $_.NetAdapter.InterfaceGuid; V4 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4).ServerAddresses | Where-Object { $_ }); V6 = @((Get-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv6).ServerAddresses | Where-Object { $_ }) } } | ConvertTo-Json -Depth 3 -Compress";
 
     private const string DnsCryptToml =
         "listen_addresses = ['127.0.0.1:53', '[::1]:53']\n" +
@@ -29,13 +29,19 @@ public sealed class WindowsSystemOps : ISystemOps
         "cache_file = 'public-resolvers.md'\n" +
         "minisign_key = 'RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3'\n";
 
+    private const string PendingRenameKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";
+    private const int ServicePollCount = 20;
+    private static readonly TimeSpan ServicePollInterval = TimeSpan.FromMilliseconds(500);
+
     private readonly ICommandRunner _runner;
     private readonly IRegistryReader _registry;
+    private readonly Action<TimeSpan> _sleep;
 
-    public WindowsSystemOps(ICommandRunner runner, IRegistryReader registry)
+    public WindowsSystemOps(ICommandRunner runner, IRegistryReader registry, Action<TimeSpan>? sleep = null)
     {
         _runner = runner;
         _registry = registry;
+        _sleep = sleep ?? Thread.Sleep;
     }
 
     // ---- Defender ----
@@ -52,9 +58,22 @@ public sealed class WindowsSystemOps : ISystemOps
     public void DeleteService(string name)
     {
         _runner.Run("sc", $"stop {name}"); // 1060 yok, 1062 çalışmıyor: ikisi de sorun değil
+        // sc stop beklemeden döner; süreç bitmeden silmek dosyaları kilitli bırakır ve 1072'ye yol açar.
+        if (!WaitUntil(() => ServiceState(name) is null or "STOPPED" or "UNKNOWN"))
+            throw new InvalidOperationException($"'{name}' servisi zamanında durmadı; silinmedi.");
         var r = _runner.Run("sc", $"delete {name}");
         if (r.ExitCode != 0 && r.ExitCode != ServiceDoesNotExist && r.ExitCode != ServiceMarkedForDelete)
             throw Fail($"'{name}' servisi silinemedi", r);
+    }
+
+    private bool WaitUntil(Func<bool> condition)
+    {
+        for (var i = 0; i < ServicePollCount; i++)
+        {
+            if (condition()) return true;
+            _sleep(ServicePollInterval);
+        }
+        return condition();
     }
 
     public string? ServiceState(string name)
@@ -89,7 +108,8 @@ public sealed class WindowsSystemOps : ISystemOps
             var guid = e.GetProperty("Guid").GetString() ?? "";
             var nameServer = _registry.GetString(InterfacesKey + guid, "NameServer");
             result.Add(new DnsChanged(guid, e.GetProperty("IfIndex").GetInt32(),
-                string.IsNullOrEmpty(nameServer), Strings(e, "V4"), Strings(e, "V6")));
+                string.IsNullOrEmpty(nameServer), Strings(e, "V4"), Strings(e, "V6"),
+                e.TryGetProperty("Name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : ""));
         }
         return result;
     }
@@ -100,10 +120,30 @@ public sealed class WindowsSystemOps : ISystemOps
     public void RestoreDns(DnsChanged d)
     {
         var all = d.PreviousV4.Concat(d.PreviousV6).ToList();
-        if (d.WasDhcp || all.Count == 0)
-            Ps($"Set-DnsClientServerAddress -InterfaceIndex {d.IfIndex} -ResetServerAddresses");
-        else
-            Ps($"Set-DnsClientServerAddress -InterfaceIndex {d.IfIndex} -ServerAddresses ({string.Join(",", all.Select(a => $"'{Q(a)}'"))})");
+        // Arayüz numarası sürücü/adaptör değişince kayabilir; asıl kimlik InterfaceGuid'dir.
+        var find = string.IsNullOrEmpty(d.InterfaceGuid)
+            ? $"$i = {d.IfIndex}; "
+            : $"$a = Get-NetAdapter -IncludeHidden | Where-Object {{ $_.InterfaceGuid -eq '{Q(d.InterfaceGuid)}' }} | Select-Object -First 1; " +
+              "if (-not $a) { Write-Output 'ADAPTER_YOK'; exit 0 }; $i = $a.ifIndex; ";
+        var set = d.WasDhcp || all.Count == 0
+            ? "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses"
+            : "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses; " +
+              $"Set-DnsClientServerAddress -InterfaceIndex $i -ServerAddresses ({string.Join(",", all.Select(a => $"'{Q(a)}'"))})";
+        Ps(find + set);
+    }
+
+    public bool LocalDnsResolves()
+    {
+        try
+        {
+            var r = _runner.Run("powershell.exe",
+                "-NoProfile -NonInteractive -Command \"try { Resolve-DnsName -Name example.com -Server 127.0.0.1 -DnsOnly -QuickTimeout -ErrorAction Stop | Out-Null; 'OK' } catch { 'FAIL' }\"");
+            return r.ExitCode == 0 && r.Output.Contains("OK", StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
     }
 
     // ---- dnscrypt-proxy ----
@@ -123,12 +163,13 @@ public sealed class WindowsSystemOps : ISystemOps
     }
 
     // ---- Klasör silme ----
-    public void DeleteFolderOrScheduleOnReboot(string path)
+    public bool DeleteFolderOrScheduleOnReboot(string path)
     {
-        if (!Directory.Exists(path)) return;
+        if (!Directory.Exists(path)) return true;
         try
         {
             Directory.Delete(path, true);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -142,7 +183,14 @@ public sealed class WindowsSystemOps : ISystemOps
                 if (!MoveFileEx(f, null, MoveFileDelayUntilReboot))
                     throw new InvalidOperationException(
                         $"'{f}' yeniden başlatmada silinmek üzere kaydedilemedi (Win32 hata {Marshal.GetLastWin32Error()}).");
+            return false;
         }
+    }
+
+    public bool HasPendingDeleteUnder(string root)
+    {
+        var pending = _registry.GetStrings(PendingRenameKey, "PendingFileRenameOperations");
+        return pending != null && pending.Any(e => e.Contains(root, StringComparison.OrdinalIgnoreCase));
     }
 
     private const int MoveFileDelayUntilReboot = 0x4;

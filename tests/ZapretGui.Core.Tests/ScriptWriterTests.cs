@@ -94,6 +94,9 @@ public class ScriptWriterTests : IDisposable
         Assert.Contains("sc start zapretgui", File.ReadAllText(Path.Combine(paths.Scripts, "baslat.bat")));
         Assert.Contains("sc stop zapretgui", File.ReadAllText(Path.Combine(paths.Scripts, "durdur.bat")));
         Assert.Contains("DPI aşma", File.ReadAllText(Path.Combine(paths.Scripts, "kur.bat")));
+        var kur = Lines(Path.Combine(paths.Scripts, "kur.bat"));
+        var createAt = Array.FindIndex(kur, l => l.StartsWith("sc create"));
+        Assert.Equal("if errorlevel 1 exit /b 1", kur[createAt + 1]);
         var dene = Lines(Path.Combine(paths.Scripts, "dene.bat"));
         Assert.Contains(dene, l => l.StartsWith("\"" + paths.WinwsExe + "\" --wf-tcp=80,443"));
     }
