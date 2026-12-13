@@ -45,6 +45,17 @@ public class ListWriterTests : IDisposable
     }
 
     [Fact]
+    public void Default_list_has_every_group_except_youtube_plus_user_domains()
+    {
+        var p = new Paths(_root);
+        ListWriter.Write(new AppSettings { UserDomains = ["example.org"] }, p);
+        var lines = File.ReadAllText(Path.Combine(p.Lists, "secili.txt")).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        foreach (var d in new[] { "discord.com", "steampowered.com", "pornhub.com", "wattpad.com", "onlyfans.com", "example.org" })
+            Assert.Contains(d, lines);
+        foreach (var d in SiteGroups.Domains(SiteGroup.YouTube)) Assert.DoesNotContain(d, lines);
+    }
+
+    [Fact]
     public void Haric_contains_banks()
     {
         var p = new Paths(_root);

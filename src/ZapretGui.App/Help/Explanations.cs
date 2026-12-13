@@ -18,24 +18,11 @@ public static class Explanations
 
     // 5. bölümde cümlesi olmayan ayarlar
     public const string ScopeAll = "Tüm siteler seçilirse banka ve devlet siteleri dışındaki her siteye uygulanır.";
-    public const string Groups = "İşaretlenen sitelerin alan adları listeye eklenir.";
     public const string UserDomains = "Listeye eklemek istediğin siteler; her satıra bir alan adı yaz.";
     public const string AutoStart = "Açıksa servis Windows her açıldığında kendiliğinden çalışır.";
     public const string DnsCrypt = "DNS sorgularını şifreler; açıksa Kur, internete bağlı ağ bağdaştırıcılarının DNS'ini 127.0.0.1 (bu bilgisayardaki dnscrypt-proxy) yapar, Tamamen kaldır eski haline döndürür.";
     public const string DeepScan = "Hazır ayarları atlayıp yüzlerce yöntemi tek tek dener ve siteleri açan ilkini uygular. Uzun sürer; İptal ile durdurabilirsin, eski ayar korunur.";
     public const string UseCustom = "Açıksa hazır ayar yerine aşağıdaki alanlarla kendi yöntemini kullanırsın.";
-
-    public static string GroupLabel(SiteGroup g) => g switch
-    {
-        SiteGroup.Discord => "Discord (yazı)",
-        SiteGroup.DiscordVoice => "Discord (ses)",
-        SiteGroup.Steam => "Steam",
-        SiteGroup.Pornhub => "Pornhub",
-        SiteGroup.Wattpad => "Wattpad",
-        SiteGroup.OnlyFans => "OnlyFans",
-        SiteGroup.YouTube => "YouTube",
-        _ => g.ToString(),
-    };
 
     /// <summary>Tamamen kaldır onayında geri alınacak adımın Türkçe anlatımı.</summary>
     public static string UndoStep(Change c) => c switch

@@ -1,5 +1,6 @@
 using ZapretGui.Core;
 using ZapretGui.Core.Settings;
+using ZapretGui.Core.Sites;
 
 namespace ZapretGui.Core.Tests;
 
@@ -35,7 +36,7 @@ public class SettingsTests
         {
             var s = new AppSettings
             {
-                PresetId = "x", Scope = Scope.ListedOnly, Groups = { SiteGroup.YouTube },
+                PresetId = "x", Scope = Scope.ListedOnly,
                 UserDomains = { "a.com" }, AutoStart = false, Quic = true, DnsCrypt = false,
                 Custom = new Core.Strategy.CustomStrategy("fake", SplitPos: "2", Ttl: 5),
             };
@@ -44,12 +45,25 @@ public class SettingsTests
             var r = SettingsStore.Load(path);
             Assert.Equal(s.PresetId, r.PresetId);
             Assert.Equal(s.Scope, r.Scope);
-            Assert.Equal(s.Groups, r.Groups);
             Assert.Equal(s.UserDomains, r.UserDomains);
             Assert.Equal(s.AutoStart, r.AutoStart);
             Assert.Equal(s.Quic, r.Quic);
             Assert.Equal(s.DnsCrypt, r.DnsCrypt);
             Assert.Equal(s.Custom, r.Custom);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Saved_groups_are_ignored_and_fixed_set_is_used()
+    {
+        var path = TempFile();
+        try
+        {
+            SettingsStore.Save(path, new AppSettings { Groups = [SiteGroup.YouTube, SiteGroup.Steam] });
+            var r = SettingsStore.Load(path);
+            Assert.Equal(SiteGroups.Default(), r.Groups);
+            Assert.DoesNotContain(SiteGroup.YouTube, r.Groups);
         }
         finally { File.Delete(path); }
     }

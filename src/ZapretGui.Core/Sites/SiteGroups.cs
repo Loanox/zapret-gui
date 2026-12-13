@@ -4,6 +4,10 @@ namespace ZapretGui.Core.Sites;
 
 public static class SiteGroups
 {
+    /// <summary>Arayüzden değişmeyen sabit küme: YouTube hariç tüm gruplar ("Yalnız listedekiler" listesi bunlar + Kendi sitelerim).</summary>
+    public static HashSet<SiteGroup> Default() =>
+        [SiteGroup.Discord, SiteGroup.DiscordVoice, SiteGroup.Steam, SiteGroup.Pornhub, SiteGroup.Wattpad, SiteGroup.OnlyFans];
+
     private static readonly string[] DiscordDomains =
     [
         "discord.com", "discord.gg", "discordapp.com", "discordapp.net", "discord.media",

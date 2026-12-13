@@ -12,8 +12,8 @@ public class AppSettings
 {
     public string PresetId { get; set; } = "vodafone-1";
     public Scope Scope { get; set; } = Scope.AllSites;
-    public HashSet<SiteGroup> Groups { get; set; } =
-        [SiteGroup.Discord, SiteGroup.DiscordVoice, SiteGroup.Steam, SiteGroup.Pornhub, SiteGroup.Wattpad, SiteGroup.OnlyFans];
+    /// <summary>Arayüzden değişmez; kayıtlı dosyada farklıysa okunurken <see cref="Sites.SiteGroups.Default"/> ile değiştirilir.</summary>
+    public HashSet<SiteGroup> Groups { get; set; } = Sites.SiteGroups.Default();
     public List<string> UserDomains { get; set; } = [];
     public bool AutoStart { get; set; } = true;
     public bool Quic { get; set; } = false;

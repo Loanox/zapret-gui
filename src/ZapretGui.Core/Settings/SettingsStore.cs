@@ -20,8 +20,11 @@ public static class SettingsStore
         if (!File.Exists(path)) return new AppSettings();
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path, Encoding.UTF8), Options)
+            var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path, Encoding.UTF8), Options)
                 ?? throw new JsonException("Boş ayar dosyası.");
+            // Site grupları artık arayüzden seçilmez; eski kayıtlardaki farklı küme yok sayılır.
+            s.Groups = Sites.SiteGroups.Default();
+            return s;
         }
         catch (JsonException e)
         {

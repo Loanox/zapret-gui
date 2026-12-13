@@ -46,7 +46,6 @@ public sealed class MainViewModel : ObservableObject
 
         Methods = [.. CustomStrategyForm.MethodOptions.Select(m => new SelectableOption(m, m, OnAdvancedChanged))];
         Foolings = [.. CustomStrategyForm.FoolingOptions.Select(f => new SelectableOption(f, f, OnAdvancedChanged))];
-        Groups = [.. Enum.GetValues<SiteGroup>().Select(g => new SelectableOption(g.ToString(), Explanations.GroupLabel(g), OnSettingsChanged))];
 
         InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanAct && !IsInstalled);
         ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => CanAct && IsInstalled);
@@ -188,8 +187,6 @@ public sealed class MainViewModel : ObservableObject
         get => !_scopeListed;
         set => ScopeListed = !value;
     }
-
-    public ObservableCollection<SelectableOption> Groups { get; }
 
     private string _userDomainsText = "";
     public string UserDomainsText
@@ -373,7 +370,6 @@ public sealed class MainViewModel : ObservableObject
         {
             SelectedPreset = PresetCatalog.All.FirstOrDefault(p => p.Id == s.PresetId) ?? PresetCatalog.All[0];
             ScopeListed = s.Scope == Scope.ListedOnly;
-            foreach (var g in Groups) g.Load(s.Groups.Contains(Enum.Parse<SiteGroup>(g.Value)));
             UserDomainsText = string.Join(Environment.NewLine, s.UserDomains);
             AutoStart = s.AutoStart;
             DnsCrypt = s.DnsCrypt;
@@ -484,7 +480,7 @@ public sealed class MainViewModel : ObservableObject
         {
             PresetId = SelectedPreset.Id,
             Scope = ScopeListed ? Scope.ListedOnly : Scope.AllSites,
-            Groups = [.. Groups.Where(g => g.IsSelected).Select(g => Enum.Parse<SiteGroup>(g.Value))],
+            Groups = SiteGroups.Default(),
             UserDomains = [.. DomainLines().Select(ListWriter.NormalizeDomain).Where(d => d is not null).Select(d => d!).Distinct()],
             AutoStart = AutoStart,
             DnsCrypt = DnsCrypt,
