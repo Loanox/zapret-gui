@@ -13,6 +13,7 @@ using ZapretGui.App.Infrastructure;
 using ZapretGui.Core.Download;
 using ZapretGui.Core.Install;
 using ZapretGui.Core.Journal;
+using ZapretGui.Core.Logging;
 using ZapretGui.Core.Probe;
 using ZapretGui.Core.Settings;
 using ZapretGui.Core.Theming;
@@ -62,6 +63,7 @@ public sealed class MainViewModel : ObservableObject
         RefreshCommand = new AsyncRelayCommand(() => RunAsync("Durum okunuyor…", () => Task.CompletedTask), () => !IsBusy);
         ElevateCommand = new RelayCommand(Elevate);
         ClearLogCommand = new RelayCommand(() => _log.Lines.Clear());
+        CopyLogCommand = new RelayCommand(CopyLog);
     }
 
     // ---- Mod ----
@@ -286,7 +288,7 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _log.Write("Görünüm seçimi dosyaya yazılamadı (bu oturumda geçerli): " + e.Message);
+            _log.Warn("Görünüm seçimi dosyaya yazılamadı (bu oturumda geçerli): " + e.Message);
         }
     }
 
@@ -361,6 +363,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand RefreshCommand { get; }
     public ICommand ElevateCommand { get; }
     public ICommand ClearLogCommand { get; }
+    public ICommand CopyLogCommand { get; }
 
     // =====================================================================
 
@@ -369,8 +372,8 @@ public sealed class MainViewModel : ObservableObject
         _log.Write(_svc.DryRun
             ? $"Deneme modu: sisteme dokunulmuyor. Dosyalar {_svc.Paths.Root} altına yazılır."
             : "Zapret GUI açıldı.");
-        if (NeedsElevation) _log.Write("Yönetici izni yok: sistem düğmeleri pasif.", LogKind.Error);
-        if (HasJournalError) _log.Write(JournalErrorText, LogKind.Error);
+        if (NeedsElevation) _log.Warn("Yönetici izni yok: sistem düğmeleri pasif.");
+        if (HasJournalError) _log.Error(JournalErrorText);
 
         await RunAsync("Ayarlar okunuyor…", async () =>
         {
@@ -378,7 +381,7 @@ public sealed class MainViewModel : ObservableObject
             try { s = await Task.Run(() => SettingsStore.Load(_svc.Paths.SettingsFile)); }
             catch (SettingsCorruptException e)
             {
-                _log.Write(e.ToString(), LogKind.Error);
+                _log.Error(e.ToString());
                 MessageBox.Show(e.Message + "\nVarsayılan ayarlarla devam ediliyor.", "Zapret GUI",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 s = new AppSettings();
@@ -532,7 +535,7 @@ public sealed class MainViewModel : ObservableObject
         try { await op(); }
         catch (Exception e)
         {
-            _log.Write("Hata: " + e, LogKind.Error);
+            _log.Error("Hata: " + e);
             MessageBox.Show(Friendly(e), "Zapret GUI · Hata", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -580,10 +583,14 @@ public sealed class MainViewModel : ObservableObject
             _filesPresent = files;
             HasJournal = _svc.Journal.Entries.Count > 0;
             ApplyStatus(st, custom);
+            _log.Info($"Durum okundu: kurulum {(st.Installed ? "var" : "yok")} · servis {st.ServiceState ?? "yok"} · " +
+                $"şifreli DNS (dnscrypt-proxy) {(st.DnsCryptRunning ? "çalışıyor" : "çalışmıyor")} · " +
+                $"Defender istisnası {(st.DefenderExcluded ? "var" : "yok")} · hazır ayar {st.PresetId ?? "—"}" +
+                (IsTemp ? " · geçici çalışıyor" : ""));
         }
         catch (Exception e)
         {
-            _log.Write("Durum okunamadı: " + e.Message, LogKind.Error);
+            _log.Error("Durum okunamadı: " + e.Message);
             HasJournal = _svc.Journal.Entries.Count > 0;
             Status = StatusKind.Unknown;
             StatusTitle = "Durum okunamadı";
@@ -664,7 +671,7 @@ public sealed class MainViewModel : ObservableObject
             if (!await ConfirmDnsChangeAsync(s)) return;
             _log.Write("Kurulum başlıyor.");
             await Task.Run(() => _svc.Installer.InstallAsync(s, _log.Progress(), CancellationToken.None));
-            _log.Write("Kurulum tamamlandı.", LogKind.Success);
+            _log.Info("Kurulum tamamlandı.");
             installedOk = true;
         });
         // Kullanıcı hiçbir şey yapıştırmaz: Kur bitince çalışan yöntem kendiliğinden aranır ve uygulanır.
@@ -685,7 +692,7 @@ public sealed class MainViewModel : ObservableObject
             if (!await ConfirmDnsChangeAsync(s)) return;
             _log.Write("Ayarlar uygulanıyor.");
             await Task.Run(() => _svc.Installer.ApplyAsync(s, _log.Progress(), CancellationToken.None));
-            _log.Write("Ayarlar uygulandı.", LogKind.Success);
+            _log.Info("Ayarlar uygulandı.");
             HasPendingChanges = false;
         });
     }
@@ -705,15 +712,14 @@ public sealed class MainViewModel : ObservableObject
             _log.Write("Geçici çalıştırma başlıyor: servis kurulmayacak, program kapanınca durur.");
             try
             {
-                var args = await Task.Run(() => _svc.Temp.Start(s));
-                _log.Write("winws " + string.Join(' ', args));
+                await Task.Run(() => _svc.Temp.Start(s));
                 IsTemp = true;
                 _tempTimer.Start();
-                _log.Write("Geçici çalışıyor.", LogKind.Success);
+                _log.Info("Geçici çalışıyor.");
             }
             catch (InvalidOperationException e)
             {
-                _log.Write("Geçici çalıştırma başlamadı: " + e.Message, LogKind.Error);
+                _log.Error("Geçici çalıştırma başlamadı: " + e.Message);
                 MessageBox.Show(e.Message + ".\n\n" + WinwsDiagnostics.StartFailedHint, "Zapret GUI · Geçici çalıştırma",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -726,7 +732,7 @@ public sealed class MainViewModel : ObservableObject
         try { _svc.Temp.Stop(); }
         catch (Exception e) when (e is InvalidOperationException or Win32Exception)
         {
-            _log.Write("winws durdurulamadı: " + e.Message, LogKind.Error);
+            _log.Error("winws durdurulamadı: " + e.Message);
         }
         IsTemp = false;
         _log.Write(message);
@@ -738,7 +744,7 @@ public sealed class MainViewModel : ObservableObject
         if (!IsTemp || !_svc.Temp.CheckExited()) return;
         _tempTimer.Stop();
         IsTemp = false;
-        _log.Write("Geçici çalışan winws beklenmedik şekilde kapandı.", LogKind.Error);
+        _log.Error("Geçici çalışan winws beklenmedik şekilde kapandı.");
         await RefreshStatusAsync();
     }
 
@@ -786,7 +792,6 @@ public sealed class MainViewModel : ObservableObject
             FindEta = "";
             IsFinding = true;
             var clock = Stopwatch.StartNew();
-            var lastLogged = "";
             var progress = new Progress<FindProgress>(p =>
             {
                 FindPercent = p.Total == 0 ? 0 : 100.0 * p.Done / p.Total;
@@ -801,7 +806,6 @@ public sealed class MainViewModel : ObservableObject
                 var desc = p.CurrentName.Contains(" · ") ? p.CurrentName[(p.CurrentName.IndexOf(" · ", StringComparison.Ordinal) + 3)..] : p.CurrentName;
                 FindText = $"Tarama {Math.Min(p.Done + 1, p.Total)}/{p.Total} · {desc}";
                 FindEta = p.Done == 0 ? "" : "Kalan süre en çok ~" + FormatEta(TimeSpan.FromTicks(clock.Elapsed.Ticks / p.Done * (p.Total - p.Done)));
-                if (FindText != lastLogged) { lastLogged = FindText; _log.Write(FindText); }
             });
 
             AutoSetupResult r;
@@ -812,7 +816,7 @@ public sealed class MainViewModel : ObservableObject
             catch (OperationCanceledException)
             {
                 AutoFindResult = "İptal edildi";
-                _log.Write("Tarama iptal edildi.");
+                _log.Warn("Tarama iptal edildi.");
                 return;
             }
             finally
@@ -822,8 +826,7 @@ public sealed class MainViewModel : ObservableObject
             }
 
             AutoFindResult = r.Message;
-            _log.Write(r.Message, r.Outcome is AutoSetupOutcome.AppliedFull ? LogKind.Success
-                : r.ServiceRunning ? LogKind.Info : LogKind.Error);
+            _log.Write(r.Message, r.ServiceRunning ? LogLevel.Info : LogLevel.Error);
             if (r.Outcome is AutoSetupOutcome.AppliedFull or AutoSetupOutcome.AppliedPartial)
             {
                 // Uygulanan yöntem alanlara ve Ayarlar'daki etikete yansısın.
@@ -888,7 +891,7 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception e)
         {
-            _log.Write("Bağdaştırıcılar okunamadı: " + e.Message, LogKind.Error);
+            _log.Error("Bağdaştırıcılar okunamadı: " + e.Message);
             adapters = "• İnternete bağlı (varsayılan ağ geçidi olan) tüm bağdaştırıcılar";
         }
 
@@ -899,7 +902,7 @@ public sealed class MainViewModel : ObservableObject
             "İstemiyorsan Hayır'a bas ve Ayarlar > Basit'ten Şifreli DNS'i kapat.\n\nDevam edilsin mi?",
             "Zapret GUI · DNS değişecek", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer == MessageBoxResult.Yes) return true;
-        _log.Write("DNS değişikliği onaylanmadı; işlem yapılmadı.");
+        _log.Warn("DNS değişikliği onaylanmadı; işlem yapılmadı.");
         return false;
     }
 
@@ -916,8 +919,8 @@ public sealed class MainViewModel : ObservableObject
         {
             _log.Write("Tamamen kaldırma başlıyor.");
             var report = await Task.Run(_svc.Installer.Uninstall);
-            foreach (var d in report.Done) _log.Write(d, LogKind.Success);
-            foreach (var f in report.Failed) _log.Write(f, LogKind.Error);
+            foreach (var d in report.Done) _log.Info(d);
+            foreach (var f in report.Failed) _log.Error(f);
 
             var text = "Geri alınanlar:\n" + (report.Done.Count > 0 ? "• " + string.Join("\n• ", report.Done) : "(yok)");
             if (report.Failed.Count > 0) text += "\n\nGeri alınamayanlar:\n• " + string.Join("\n• ", report.Failed);
@@ -928,31 +931,47 @@ public sealed class MainViewModel : ObservableObject
         });
     }
 
+    private void CopyLog()
+    {
+        if (_log.Lines.Count == 0) return;
+        var text = string.Join("\r\n", _log.Lines.Select(l => l.ToString()));
+        try
+        {
+            Clipboard.SetText(text);
+            _log.Info($"Kayıt panoya kopyalandı ({_log.Lines.Count} satır).");
+        }
+        catch (System.Runtime.InteropServices.ExternalException e)
+        {
+            // Pano başka bir program tarafından kilitliyse ExternalException (CLIPBRD_E_CANT_OPEN) gelir.
+            _log.Error("Pano açılamadı, kopyalanamadı: " + e.Message);
+        }
+    }
+
     private void CreateShortcut()
     {
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         var exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(desktop) || string.IsNullOrEmpty(exe))
         {
-            _log.Write("Masaüstü ya da program yolu bulunamadı; kısayol oluşturulamadı.", LogKind.Error);
+            _log.Error("Masaüstü ya da program yolu bulunamadı; kısayol oluşturulamadı.");
             return;
         }
         var lnk = DesktopShortcut.PathOn(desktop);
         if (_svc.DryRun)
         {
-            _log.Write($"kısayol oluşturulurdu: {lnk} (hedef: {exe})", LogKind.DryRun);
+            _log.Command($"kısayol oluşturulurdu: {lnk} (hedef: {exe})");
             return;
         }
         try
         {
             DesktopShortcut.Create(lnk, exe);
-            _log.Write($"Kısayol oluşturuldu: {lnk}", LogKind.Success);
+            _log.Info($"Kısayol oluşturuldu: {lnk}");
             MessageBox.Show("Masaüstüne kısayol oluşturuldu:\n" + lnk, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
                                       or System.Runtime.InteropServices.COMException)
         {
-            _log.Write("Kısayol oluşturulamadı: " + e.Message, LogKind.Error);
+            _log.Error("Kısayol oluşturulamadı: " + e.Message);
             MessageBox.Show("Kısayol oluşturulamadı: " + e.Message, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -966,7 +985,7 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Win32Exception)
         {
-            _log.Write("Yönetici izni verilmedi.", LogKind.Error);
+            _log.Error("Yönetici izni verilmedi.");
         }
     }
 }

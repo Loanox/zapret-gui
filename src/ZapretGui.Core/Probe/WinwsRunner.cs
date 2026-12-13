@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+using ZapretGui.Core.Logging;
 
 namespace ZapretGui.Core.Probe;
 
-public sealed class WinwsRunner(Paths p) : IStrategyRunner
+public sealed class WinwsRunner(Paths p, ILog? log = null) : IStrategyRunner
 {
     public IDisposable Start(IReadOnlyList<string> args)
     {
@@ -15,23 +17,44 @@ public sealed class WinwsRunner(Paths p) : IStrategyRunner
             UseShellExecute = false
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (log is not null)
+        {
+            // winws'nin yazdıkları (hata teşhisi için) ÇIKTI olarak kayda düşer.
+            psi.RedirectStandardOutput = psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = psi.StandardErrorEncoding = Encoding.UTF8;
+            log.Command("winws.exe " + string.Join(' ', args));
+        }
         Process? proc;
         try { proc = Process.Start(psi); }
-        catch (Win32Exception e) { throw new InvalidOperationException("winws başlatılamadı: " + e.Message, e); }
+        catch (Win32Exception e)
+        {
+            log?.Error("winws başlatılamadı: " + e.Message);
+            throw new InvalidOperationException("winws başlatılamadı: " + e.Message, e);
+        }
         if (proc is null) throw new InvalidOperationException("winws başlatılamadı (çıkış kodu -1)");
+        if (log is not null)
+        {
+            proc.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) log.Output("winws: " + e.Data); };
+            proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) log.Output("winws: " + e.Data); };
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+        }
         // Uygulama çökse ya da öldürülse de winws arkada kalmasın.
         KillOnCloseJob.Assign(proc);
         Thread.Sleep(1500);
         if (proc.HasExited)
         {
+            proc.WaitForExit(); // yönlendirilen çıktının kayda düşmesi için
             var code = proc.ExitCode;
             proc.Dispose();
+            log?.Error($"winws hemen kapandı (çıkış kodu {code})");
             throw new InvalidOperationException($"winws başlatılamadı (çıkış kodu {code})");
         }
-        return new Handle(proc);
+        log?.Output("winws çalışıyor");
+        return new Handle(proc, log);
     }
 
-    private sealed class Handle(Process proc) : IRunningProcess
+    private sealed class Handle(Process proc, ILog? log) : IRunningProcess
     {
         public bool HasExited
         {
@@ -40,7 +63,15 @@ public sealed class WinwsRunner(Paths p) : IStrategyRunner
 
         public void Dispose()
         {
-            try { if (!proc.HasExited) { proc.Kill(entireProcessTree: true); proc.WaitForExit(); } }
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit();
+                    log?.Output("winws durduruldu");
+                }
+            }
             catch (InvalidOperationException) { }
             proc.Dispose();
         }

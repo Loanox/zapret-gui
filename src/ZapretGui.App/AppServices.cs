@@ -6,6 +6,7 @@ using ZapretGui.Core;
 using ZapretGui.Core.Download;
 using ZapretGui.Core.Install;
 using ZapretGui.Core.Journal;
+using ZapretGui.Core.Logging;
 using ZapretGui.Core.Probe;
 using ZapretGui.Core.SystemOps;
 
@@ -23,27 +24,27 @@ public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystem
         ? Path.Combine(Paths.Root, "gorunum.json")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZapretGUI", "gorunum.json");
 
-    public static AppServices CreateReal(bool isAdmin)
+    public static AppServices CreateReal(bool isAdmin, ILog log)
     {
         var paths = Paths.Default;
-        var ops = new WindowsSystemOps(new ProcessRunner(), new RegistryReader());
+        var ops = new WindowsSystemOps(new LoggingCommandRunner(new ProcessRunner(), log), new RegistryReader());
         var (journal, error) = OpenJournal(paths);
         var installer = new Installer(paths, ops, new ArtifactFetcher(new HttpClientHandler()), journal);
-        var finder = new AutoFinder(new WinwsRunner(paths), new HttpsProbe(), TimeSpan.FromMilliseconds(500));
+        var finder = new AutoFinder(new WinwsRunner(paths, log), new HttpsProbe(), TimeSpan.FromMilliseconds(500), log);
         return new AppServices(false, isAdmin, paths, ops, journal, installer, finder, new AutoSetup(finder, installer, paths),
-            new TemporaryRun(new WinwsRunner(paths), paths), error);
+            new TemporaryRun(new WinwsRunner(paths, log), paths), error);
     }
 
-    public static AppServices CreateDryRun(bool isAdmin, LogSink log)
+    public static AppServices CreateDryRun(bool isAdmin, ILog log)
     {
         DryRunPaths.Reset();
         var paths = DryRunPaths.Create();
-        Action<string> write = m => log.Write(m, LogKind.DryRun);
-        var ops = new DryRunSystemOps(write);
+        Action<string> write = m => log.Command(m);
+        var ops = new DryRunSystemOps(log);
         var (journal, error) = OpenJournal(paths);
-        var installer = new Installer(paths, ops, new DryRunFetcher(write), journal);
+        var installer = new Installer(paths, ops, new DryRunFetcher(m => log.Info(m)), journal);
         var network = new DryRunNetwork();
-        var finder = new AutoFinder(new DryRunStrategyRunner(network, write), new DryRunProbe(network));
+        var finder = new AutoFinder(new DryRunStrategyRunner(network, write), new DryRunProbe(network), default, log);
         return new AppServices(true, isAdmin, paths, ops, journal, installer, finder, new AutoSetup(finder, installer, paths),
             new TemporaryRun(new DryRunStrategyRunner(new DryRunNetwork(), write), paths), error);
     }

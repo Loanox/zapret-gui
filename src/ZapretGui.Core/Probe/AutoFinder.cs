@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using ZapretGui.Core.Logging;
 using ZapretGui.Core.Settings;
 using ZapretGui.Core.Sites;
 using ZapretGui.Core.Strategy;
@@ -35,8 +37,19 @@ public enum FindStop
     NoImprovement,
 }
 
-public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = default)
+public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = default, ILog? log = null)
 {
+    private readonly ILog _log = log ?? NullLog.Instance;
+
+    /// <summary>Bir siteyi dener ve sonucu (açıldı/kesildi, süre ms) kayda yazar.</summary>
+    private async Task<bool> CheckAsync(Uri target, string context, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        var ok = await probe.CheckAsync(target, ct);
+        _log.Output($"{context}: {target.Host} {(ok ? "açıldı" : "kesildi")} ({clock.ElapsedMilliseconds} ms)");
+        return ok;
+    }
+
     /// <summary>Engelsiz kontrol siteleri: bunlardan biri (ya da herhangi bir hedef) açılmıyorsa internet yok demektir.</summary>
     public static readonly IReadOnlyList<Uri> ControlTargets = [new("https://www.cloudflare.com/"), new("https://www.microsoft.com/")];
 
@@ -71,7 +84,8 @@ public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = 
         var total = presets.Count + matrix.Count;
 
         progress?.Report(new FindProgress(0, total, "Engelsiz durum ölçülüyor", "Ölçüm"));
-        var baseline = await Task.WhenAll(targets.Concat(ControlTargets).Select(t => probe.CheckAsync(t, ct)));
+        _log.Info($"Engelsiz durum ölçülüyor: {targets.Count} site + {ControlTargets.Count} kontrol sitesi.");
+        var baseline = await Task.WhenAll(targets.Concat(ControlTargets).Select(t => CheckAsync(t, "ölçüm", ct)));
         var blocked = targets.Where((_, i) => !baseline[i]).ToList();
         if (!baseline.Any(b => b))
             return new FindResult(null, [], blocked, NoBlock: false, Complete: false, [], FindStop.NoInternet);
@@ -92,6 +106,7 @@ public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = 
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report(new FindProgress(done, total, candidate.Name + " · " + candidate.Description, phase));
+            _log.Info($"Aday {done + 1}/{total} ({phase}): {candidate.Name}");
 
             var opened = new List<Uri>();
             IDisposable? handle = null;
@@ -102,6 +117,7 @@ public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = 
                 {
                     handle = null;
                     detail = e.Message;
+                    _log.Error("Aday başlatılamadı: " + e.Message);
                     if (!everStarted) startFailures++;
                 }
 
@@ -109,8 +125,9 @@ public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = 
                 {
                     everStarted = true;
                     startFailures = 0;
-                    var results = await Task.WhenAll(blocked.Select(t => probe.CheckAsync(t, ct)));
+                    var results = await Task.WhenAll(blocked.Select(t => CheckAsync(t, "deneme", ct)));
                     opened.AddRange(blocked.Where((_, i) => results[i]));
+                    _log.Info($"Sonuç: {opened.Count}/{blocked.Count} engelli site açıldı.");
                 }
             }
             finally

@@ -20,7 +20,7 @@ public partial class App : Application
         var isAdmin = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 
         var log = new LogSink(Dispatcher);
-        var services = dryRun ? AppServices.CreateDryRun(isAdmin, log) : AppServices.CreateReal(isAdmin);
+        var services = dryRun ? AppServices.CreateDryRun(isAdmin, log) : AppServices.CreateReal(isAdmin, log);
         // Tema pencere açılmadan uygulanır (titreme olmasın). --palette= / --theme= yalnız bu oturum içindir, dosyaya yazılmaz.
         var persisted = AppearanceStore.Load(services.AppearanceFile, services.Paths.SettingsFile);
         Theme = new ThemeManager(this);

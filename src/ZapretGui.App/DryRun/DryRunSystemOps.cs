@@ -1,17 +1,18 @@
 using System.IO;
 using ZapretGui.Core.Journal;
+using ZapretGui.Core.Logging;
 using ZapretGui.Core.SystemOps;
 
 namespace ZapretGui.App.DryRun;
 
 /// <summary>Sisteme dokunmadan her çağrıyı Kayıt paneline yazar ve başarı taklidi yapar.</summary>
-public sealed class DryRunSystemOps(Action<string> log) : ISystemOps
+public sealed class DryRunSystemOps(ILog log) : ISystemOps
 {
     private readonly object _gate = new();
     private readonly HashSet<string> _exclusions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _services = new(StringComparer.OrdinalIgnoreCase);
 
-    private void Log(string text) => log("[deneme] " + text);
+    private void Log(string text) => log.Command("[deneme] " + text);
 
     public void AddDefenderExclusion(string path)
     {
@@ -48,6 +49,8 @@ public sealed class DryRunSystemOps(Action<string> log) : ISystemOps
             }
         }
         var head = File.Exists(batPath) ? string.Join(Environment.NewLine, File.ReadLines(batPath).Take(3)) : "(bat bulunamadı)";
+        log.Output(head);
+        log.Output("çıkış kodu 0 (sahte)");
         return new CommandResult(0, head);
     }
 

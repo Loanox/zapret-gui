@@ -33,8 +33,8 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="TabsRow" Height="*" />
+            <RowDefinition x:Name="LogRow" Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- ===== Başlık ===== -->
@@ -655,15 +655,16 @@
             </TabItem>
         </TabControl>
 
-        <!-- ===== Kayıt (varsayılan kapalı) ===== -->
-        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,8,0,0" Padding="12,6,8,6">
+        <!-- ===== Kayıt (varsayılan kapalı): terminal görünümü ===== -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,8,0,0" Padding="12,6,8,8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <Grid>
-                    <ToggleButton x:Name="LogToggle" HorizontalAlignment="Left" AutomationProperties.Name="Kayıt" Foreground="{DynamicResource MutedBrush}" Background="Transparent" BorderThickness="0">
+                    <ToggleButton x:Name="LogToggle" HorizontalAlignment="Left" AutomationProperties.Name="Kayıt" Foreground="{DynamicResource MutedBrush}" Background="Transparent" BorderThickness="0"
+                                  Checked="OnLogToggled" Unchecked="OnLogToggled">
                         <ToggleButton.Template>
                             <ControlTemplate TargetType="ToggleButton">
                                 <Border Background="Transparent" Padding="2,3" Cursor="Hand">
@@ -681,53 +682,34 @@
                             </ControlTemplate>
                         </ToggleButton.Template>
                     </ToggleButton>
-                    <Button Style="{StaticResource GhostButton}" HorizontalAlignment="Right" Command="{Binding ClearLogCommand}" AutomationProperties.Name="Temizle"
-                            Visibility="{Binding IsChecked, ElementName=LogToggle, Converter={StaticResource Vis}}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
-                            <TextBlock Text="Temizle" Margin="6,0,0,0" FontSize="12.5" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                Visibility="{Binding IsChecked, ElementName=LogToggle, Converter={StaticResource Vis}}">
+                        <Button Style="{StaticResource GhostButton}" Command="{Binding CopyLogCommand}" AutomationProperties.Name="Tümünü kopyala"
+                                ToolTip="Kayıttaki tüm satırları panoya kopyalar. Satırları fareyle seçip Ctrl+C ile de kopyalayabilirsin.">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8C8;" FontSize="12" />
+                                <TextBlock Text="Tümünü kopyala" Margin="6,0,0,0" FontSize="12.5" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource GhostButton}" Command="{Binding ClearLogCommand}" AutomationProperties.Name="Temizle">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
+                                <TextBlock Text="Temizle" Margin="6,0,0,0" FontSize="12.5" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
-                <ListBox x:Name="LogList" Grid.Row="1" Height="130" Margin="0,4,0,0" ItemsSource="{Binding Log}" Background="Transparent" BorderThickness="0"
-                         Visibility="{Binding IsChecked, ElementName=LogToggle, Converter={StaticResource Vis}}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <ContentPresenter Margin="2,1" />
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type inf:LogLine}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="70" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Time}" Foreground="{DynamicResource MutedBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
-                                <TextBlock x:Name="Msg" Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
-                                           FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
-                            </Grid>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.DryRun}">
-                                    <Setter TargetName="Msg" Property="Foreground" Value="{DynamicResource BlueBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.Success}">
-                                    <Setter TargetName="Msg" Property="Foreground" Value="{DynamicResource GreenBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="{x:Static inf:LogKind.Error}">
-                                    <Setter TargetName="Msg" Property="Foreground" Value="{DynamicResource RedBrush}" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <!-- Terminal: koyu sabit zemin, temadan bağımsız -->
+                <Border Grid.Row="1" Margin="0,6,0,0" CornerRadius="6" Background="#0C0C0C" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        MinHeight="220" Visibility="{Binding IsChecked, ElementName=LogToggle, Converter={StaticResource Vis}}">
+                    <RichTextBox x:Name="LogBox" IsReadOnly="True" IsReadOnlyCaretVisible="False" IsInactiveSelectionHighlightEnabled="True"
+                                 Background="Transparent" BorderThickness="0" Padding="8,6" Foreground="#CCCCCC"
+                                 FontFamily="{StaticResource MonoFont}" FontSize="12" AutomationProperties.Name="Kayıt metni"
+                                 SelectionBrush="#3A6EA5" SelectionOpacity="0.7"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <FlowDocument PagePadding="0" />
+                    </RichTextBox>
+                </Border>
             </Grid>
         </Border>
     </Grid>
