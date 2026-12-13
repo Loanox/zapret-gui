@@ -6,7 +6,7 @@ public static class ArgValidator
 {
     private static readonly HashSet<string> Methods = ["fake", "multisplit", "multidisorder", "fakedsplit", "fakeddisorder", "hostfakesplit"];
     private static readonly HashSet<string> FoolingValues = ["md5sig", "badseq", "badsum", "datanoack"];
-    private static readonly Regex SplitPosRegex = new("^[a-z0-9+,-]+$", RegexOptions.Compiled);
+    private static readonly Regex SplitPosRegex = new(@"\A[a-z0-9+,-]+\z", RegexOptions.Compiled);
 
     public static void Validate(Preset p)
     {

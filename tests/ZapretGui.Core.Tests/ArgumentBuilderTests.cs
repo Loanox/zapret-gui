@@ -92,6 +92,8 @@ public class ArgumentBuilderTests
         Assert.Throws<ArgumentException>(() => ArgValidator.Validate(new Preset("x", "x", "x", "fake", Ttl: 4, AutoTtl: 2)));
         Assert.Throws<ArgumentException>(() => ArgValidator.Validate(new Preset("x", "x", "x", "fake", Fooling: "bogus")));
         Assert.Throws<ArgumentException>(() => ArgValidator.Validate(new Preset("x", "x", "x", "fake", Repeats: 21)));
+        Assert.Throws<ArgumentException>(() => ArgValidator.Validate(new Preset("x", "x", "x", "fake", SplitPos: "2\n")));
+        Assert.Throws<ArgumentException>(() => ArgValidator.Validate(new Preset("x", "x", "x", "fake", SplitPos: "2\r\n")));
     }
 
     [Theory]
