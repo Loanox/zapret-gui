@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ZapretGui.Core/ZapretGui.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ZapretGui.Core.Tests/ZapretGui.Core.Tests.csproj" />
+  </Folder>
+</Solution>
