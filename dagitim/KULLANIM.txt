@@ -1,0 +1,54 @@
+ZAPRET GUI - KULLANIM
+
+Bu program, engellenen sitelerin (Discord, Wattpad vb.) açılmasını sağlar.
+Kendi bilgisayarında çalışır, kullanım verisi toplamaz.
+
+KURULUM SIRASINDA NELER DEĞİŞİR (hepsi "Tamamen kaldır" ile geri alınır)
+- Gerekli dosyalar internetten indirilir (internet gerekir) ve C:\Program Files\ZapretGUI altına konur.
+- Windows Defender'a bu klasör için istisna eklenir (antivirüs zapret'in motorunu zararlı sanabilir).
+- "Şifreli DNS" açıksa DNS ayarın değişir; bunu yapmadan önce program sana sorar.
+- "zapretgui" adlı bir Windows servisi kurulur.
+
+KURULUM
+1) Zip dosyasını bir klasöre çıkar.
+2) ZapretGUI.exe'ye çift tıkla. İlk açılış 10-20 saniye sürebilir; bekle.
+3) Windows "Windows bilgisayarınızı korudu" (SmartScreen) uyarısı verirse:
+   "Ek bilgi" yazısına tıkla, sonra "Yine de çalıştır"a bas.
+   (Program imzasız olduğu için bu uyarı çıkar; normaldir.)
+4) Üstte "Yönetici izni gerekli" yazarsa "Yönetici olarak yeniden başlat"a bas, izin ver.
+5) "Kur"a bas ve bekle.
+6) Kur bitince program çalışan yöntemi kendisi arar ve uygular.
+   Bu birkaç dakika sürebilir; bazen 30 dakikaya kadar çıkar. Ekrandaki ilerleme çubuğunu izle.
+   Tarama sırasında internet kısa kısa kesilip gelebilir.
+   TARAMA SÜRERKEN PENCEREYİ KAPATMA: kapatırsan program önce sorar, taramayı durdurur ve servisi geri açar.
+   Vazgeçersen "İptal"e bas; servis varsayılan ayarla çalışmaya devam eder.
+7) Bittiğinde Discord, Wattpad gibi siteleri aç. Açılmazsa Ayarlar > Gelişmiş > Derin tarama'yı dene.
+
+HİÇBİR YÖNTEM BULUNAMAZSA
+Başka bir VPN / GoodbyeDPI / WinDivert programı ya da antivirüs engelliyor olabilir; onları kapatıp yeniden dene.
+Yine olmazsa "Tamamen kaldır"a bas (Ayarlar > Gelişmiş) ve internet sağlayıcının adıyla birlikte programı gönderen kişiye haber ver.
+
+SERVİS KURMADAN DENEMEK (GEÇİCİ ÇALIŞTIR)
+Bir kere "Kur" yapıldıktan sonra ana ekrandaki "Geçici çalıştır" servisi kullanmadan şimdiki ayarla çalışır.
+Program kapanınca kendiliğinden durur. Servis çalışıyorsa bu düğme pasiftir.
+
+MASAÜSTÜ KISAYOLU
+Ayarlar > Gelişmiş > "Masaüstüne kısayol oluştur".
+
+GÖRÜNÜM
+Ayarlar > Basit > Görünüm: Açık / Koyu / Windows'a uy ve 9 renk paleti.
+
+SORUN BİLDİRMEK
+Ana ekrandaki "Kayıt"ı aç, "Tümünü kopyala"ya bas ve metni programı gönderen kişiye yapıştır.
+
+KALDIRMAK İÇİN
+Programı aç, Ayarlar > Gelişmiş > "Tamamen kaldır"a bas. Kurulan her şeyi (servis, DNS, Defender istisnası, dosyalar) geri alır.
+
+İNTERNET GİDERSE
+Nadiren DNS ayarı sorun çıkarabilir. Önce programda "Tamamen kaldır"ı dene (Ayarlar > Gelişmiş).
+Olmazsa Yönetici PowerShell'de şu komutu çalıştır (DNS'i otomatiğe döndürür).
+Yönetici PowerShell: Başlat düğmesine sağ tıkla > "Terminal (Yönetici)" ya da "Windows PowerShell (Yönetici)".
+
+  Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses }
+
+Sonra bilgisayarı yeniden başlat.
