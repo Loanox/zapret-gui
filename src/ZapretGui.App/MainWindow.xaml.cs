@@ -29,7 +29,11 @@ public partial class MainWindow : Window
 
         vm.PropertyChanged += OnViewModelChanged;
         theme.Changed += OnThemeChanged;
-        Closed += (_, _) => theme.Changed -= OnThemeChanged;
+        Closed += (_, _) =>
+        {
+            theme.Changed -= OnThemeChanged;
+            vm.Shutdown();
+        };
         ((INotifyCollectionChanged)vm.Log).CollectionChanged += OnLogChanged;
         Loaded += async (_, _) => await vm.InitializeAsync();
     }

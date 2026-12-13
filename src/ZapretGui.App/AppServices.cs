@@ -16,7 +16,7 @@ namespace ZapretGui.App;
 /// uygulama güvenli modda açılır, sistem düğmeleri pasif olur ve bozuk dosyaya dokunulmaz.
 /// </summary>
 public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystemOps Ops, ChangeJournal Journal, Installer Installer,
-    AutoFinder Finder, AutoSetup Setup, string? JournalError)
+    AutoFinder Finder, AutoSetup Setup, TemporaryRun Temp, string? JournalError)
 {
     /// <summary>Görünüm dosyası: gerçek modda %APPDATA%\ZapretGUI\gorunum.json (yönetici gerekmez), deneme modunda geçici klasör.</summary>
     public string AppearanceFile => DryRun
@@ -30,7 +30,8 @@ public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystem
         var (journal, error) = OpenJournal(paths);
         var installer = new Installer(paths, ops, new ArtifactFetcher(new HttpClientHandler()), journal);
         var finder = new AutoFinder(new WinwsRunner(paths), new HttpsProbe(), TimeSpan.FromMilliseconds(500));
-        return new AppServices(false, isAdmin, paths, ops, journal, installer, finder, new AutoSetup(finder, installer, paths), error);
+        return new AppServices(false, isAdmin, paths, ops, journal, installer, finder, new AutoSetup(finder, installer, paths),
+            new TemporaryRun(new WinwsRunner(paths), paths), error);
     }
 
     public static AppServices CreateDryRun(bool isAdmin, LogSink log)
@@ -43,7 +44,8 @@ public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystem
         var installer = new Installer(paths, ops, new DryRunFetcher(write), journal);
         var network = new DryRunNetwork();
         var finder = new AutoFinder(new DryRunStrategyRunner(network, write), new DryRunProbe(network));
-        return new AppServices(true, isAdmin, paths, ops, journal, installer, finder, new AutoSetup(finder, installer, paths), error);
+        return new AppServices(true, isAdmin, paths, ops, journal, installer, finder, new AutoSetup(finder, installer, paths),
+            new TemporaryRun(new DryRunStrategyRunner(new DryRunNetwork(), write), paths), error);
     }
 
     private static (ChangeJournal Journal, string? Error) OpenJournal(Paths paths)

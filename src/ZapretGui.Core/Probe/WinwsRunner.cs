@@ -31,8 +31,13 @@ public sealed class WinwsRunner(Paths p) : IStrategyRunner
         return new Handle(proc);
     }
 
-    private sealed class Handle(Process proc) : IDisposable
+    private sealed class Handle(Process proc) : IRunningProcess
     {
+        public bool HasExited
+        {
+            get { try { return proc.HasExited; } catch (InvalidOperationException) { return true; } }
+        }
+
         public void Dispose()
         {
             try { if (!proc.HasExited) { proc.Kill(entireProcessTree: true); proc.WaitForExit(); } }

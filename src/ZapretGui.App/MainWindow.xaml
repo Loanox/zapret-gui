@@ -228,6 +228,13 @@
                                     <TextBlock Text="Otomatik bul" Margin="8,0,0,0" />
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource BaseButton}" Command="{Binding TempCommand}" AutomationProperties.Name="{Binding Temp.Text}" Margin="0,0,10,0"
+                                    ToolTip="{Binding Temp.ToolTip}" ToolTipService.ShowOnDisabled="True">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="{Binding Temp.Glyph}" FontSize="14" Foreground="{DynamicResource GreenBrush}" />
+                                    <TextBlock Text="{Binding Temp.Text}" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource PrimaryButton}" Command="{Binding ApplyCommand}" AutomationProperties.Name="Uygula" Margin="0,0,10,0"
                                     Visibility="{Binding ShowApply, Converter={StaticResource Vis}}"
                                     ToolTip="Ayarlar sekmesindeki seçimleri servise yazar ve yeniden başlatır.">

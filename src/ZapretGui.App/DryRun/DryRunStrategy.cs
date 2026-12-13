@@ -25,8 +25,9 @@ public sealed class DryRunStrategyRunner(DryRunNetwork network, Action<string> l
         return new Handle(network);
     }
 
-    private sealed class Handle(DryRunNetwork network) : IDisposable
+    private sealed class Handle(DryRunNetwork network) : IRunningProcess
     {
+        public bool HasExited => false;
         public void Dispose() => network.Active = null;
     }
 }

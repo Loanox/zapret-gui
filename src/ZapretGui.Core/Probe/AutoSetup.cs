@@ -51,8 +51,7 @@ public class AutoSetup(AutoFinder finder, Installer installer, Paths paths)
 
         if (r.Stop == FindStop.StartFailed)
             return await Done(AutoSetupOutcome.StartFailed, r, installed, log,
-                "winws başlatılamadı" + (string.IsNullOrEmpty(r.Detail) ? "" : $" ({r.Detail})") + ". Büyük olasılıkla başka bir WinDivert/VPN/" +
-                "GoodbyeDPI programı çalışıyor ya da antivirüs winws.exe'yi engelledi. Onları kapatıp yeniden dene. Ayar değiştirilmedi.");
+                "winws başlatılamadı" + (string.IsNullOrEmpty(r.Detail) ? "" : $" ({r.Detail})") + ". " + WinwsDiagnostics.StartFailedHint + " Ayar değiştirilmedi.");
 
         if (r.NoBlock)
             return await Done(AutoSetupOutcome.NoBlock, r, installed, log, "Engel bulunamadı: siteler zaten açılıyor. Ayar değiştirilmedi.");

@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ZapretGui.App.Help;
 using ZapretGui.App.Infrastructure;
 using ZapretGui.Core.Download;
@@ -19,8 +20,6 @@ using ZapretGui.Core.Sites;
 using ZapretGui.Core.Strategy;
 
 namespace ZapretGui.App.ViewModels;
-
-public enum StatusKind { Unknown, NotInstalled, Running, Stopped }
 
 /// <summary>Durum kartının anlamsal rengi; gerçek renk temadan çözülür (bkz. MainWindow).</summary>
 public enum StatusTone { Neutral, Good, Warn }
@@ -53,6 +52,9 @@ public sealed class MainViewModel : ObservableObject
         PrimaryCommand = new AsyncRelayCommand(PrimaryAsync, () => CanAct);
         AutoFindCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: false), () => CanAct);
         DeepScanCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: true), () => CanAct);
+        TempCommand = new AsyncRelayCommand(ToggleTempAsync, () => Temp.Enabled);
+        _tempTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => _ = CheckTempAsync(), Dispatcher.CurrentDispatcher);
+        _tempTimer.Stop();
         CancelFindCommand = new RelayCommand(() => _findCts?.Cancel(), () => IsFinding);
         UninstallCommand = new AsyncRelayCommand(UninstallAsync, () => CanAct && HasJournal);
         RefreshCommand = new AsyncRelayCommand(() => RunAsync("Durum okunuyor…", () => Task.CompletedTask), () => !IsBusy);
@@ -77,13 +79,14 @@ public sealed class MainViewModel : ObservableObject
     public bool IsBusy
     {
         get => _isBusy;
-        private set { if (Set(ref _isBusy, value)) CommandManager.InvalidateRequerySuggested(); }
+        private set { if (Set(ref _isBusy, value)) { OnPropertyChanged(nameof(Temp)); CommandManager.InvalidateRequerySuggested(); } }
     }
 
     private string _busyText = "";
     public string BusyText { get => _busyText; private set => Set(ref _busyText, value); }
 
-    private bool CanAct => CanUseSystem && !IsBusy;
+    // Geçici çalışırken Kur/Başlat/Otomatik bul/Uygula/Kaldır kapalı: winws zaten çalışıyor, ikinci bir WinDivert süreci çakışır.
+    private bool CanAct => CanUseSystem && !IsBusy && !IsTemp;
 
     // ---- Durum ----
     private StatusKind _status = StatusKind.Unknown;
@@ -111,6 +114,22 @@ public sealed class MainViewModel : ObservableObject
         private set { if (Set(ref _isRunning, value)) { OnPropertyChanged(nameof(ToggleRunText)); OnPrimaryChanged(); } }
     }
 
+    // ---- Geçici çalıştırma (servis kurmadan; program kapanınca biter) ----
+    private bool _isTemp;
+    /// <summary>winws şu an geçici olarak (bu programın çocuğu olarak) çalışıyor.</summary>
+    public bool IsTemp
+    {
+        get => _isTemp;
+        private set { if (Set(ref _isTemp, value)) OnPrimaryChanged(); }
+    }
+
+    private bool _filesPresent;
+
+    public MainActions.TempButton Temp => MainActions.Temporary(_svc.IsAdmin || _svc.DryRun, _svc.JournalError is null,
+        IsBusy, _filesPresent, IsRunning, IsTemp);
+
+    private readonly DispatcherTimer _tempTimer;
+
     // Tek ana düğme: kurulu değilse Kur, kurulu ve duruyorsa Başlat, çalışıyorsa Durdur.
     public PrimaryAction PrimaryKind => MainActions.Primary(IsInstalled, IsRunning);
     public string PrimaryText => MainActions.PrimaryText(PrimaryKind);
@@ -122,6 +141,7 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PrimaryText));
         OnPropertyChanged(nameof(PrimaryGlyph));
         OnPropertyChanged(nameof(ShowApply));
+        OnPropertyChanged(nameof(Temp));
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -332,6 +352,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand PrimaryCommand { get; }
     public ICommand AutoFindCommand { get; }
     public ICommand DeepScanCommand { get; }
+    public ICommand TempCommand { get; }
     public ICommand CancelFindCommand { get; }
     public ICommand UninstallCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -547,11 +568,13 @@ public sealed class MainViewModel : ObservableObject
         }
         try
         {
-            var (st, custom) = await Task.Run(() =>
+            var (st, custom, files) = await Task.Run(() =>
             {
                 var file = _svc.Paths.SettingsFile;
-                return (_svc.Installer.Status(), System.IO.File.Exists(file) && SettingsStore.Load(file).Custom is not null);
+                return (_svc.Installer.Status(), System.IO.File.Exists(file) && SettingsStore.Load(file).Custom is not null,
+                    System.IO.File.Exists(_svc.Paths.WinwsExe));
             });
+            _filesPresent = files;
             HasJournal = _svc.Journal.Entries.Count > 0;
             ApplyStatus(st, custom);
         }
@@ -573,34 +596,41 @@ public sealed class MainViewModel : ObservableObject
         IsInstalled = st.Installed;
         IsRunning = st.ServiceState == "RUNNING";
 
-        if (!st.Installed)
+        switch (MainActions.Kind(st.Installed, IsRunning, IsTemp))
         {
-            Status = StatusKind.NotInstalled;
-            StatusTitle = "Kurulu değil";
-            StatusDetail = HasJournal
-                ? "Yarım kalmış bir kurulum var. Kur ile tamamlayın ya da Tamamen kaldır ile geri alın."
-                : "Başlamak için Kur'a basın. Sonra hazır ayarı Otomatik bul ile seçebilirsiniz.";
-            StatusGlyph = "";
-            StatusTone = StatusTone.Neutral;
-        }
-        else if (IsRunning)
-        {
-            var name = custom ? "Özel" : PresetName(st.PresetId);
-            Status = StatusKind.Running;
-            StatusTitle = $"Çalışıyor · Ayar: {name}";
-            StatusDetail = "zapret servisi arka planda çalışıyor; seçili siteler açık olmalı.";
-            StatusGlyph = "";
-            StatusTone = StatusTone.Good;
-        }
-        else
-        {
-            Status = StatusKind.Stopped;
-            StatusTitle = "Durduruldu";
-            StatusDetail = st.ServiceState is null
-                ? "Kurulum tamamlanmadı. Uygula ya da Tamamen kaldır'ı kullanın."
-                : "Servis durdu. Başlat'a basın ya da Uygula ya da Tamamen kaldır'ı kullanın.";
-            StatusGlyph = "";
-            StatusTone = StatusTone.Warn;
+            case StatusKind.Temporary:
+                Status = StatusKind.Temporary;
+                StatusTitle = MainActions.TemporaryTitle;
+                StatusDetail = MainActions.TemporaryDetail;
+                StatusGlyph = "\uE916";
+                StatusTone = StatusTone.Good;
+                break;
+            case StatusKind.NotInstalled:
+                Status = StatusKind.NotInstalled;
+                StatusTitle = "Kurulu değil";
+                StatusDetail = HasJournal
+                    ? "Yarım kalmış bir kurulum var. Kur ile tamamlayın ya da Tamamen kaldır ile geri alın."
+                    : "Başlamak için Kur'a basın. Sonra hazır ayarı Otomatik bul ile seçebilirsiniz.";
+                StatusGlyph = "\uE896";
+                StatusTone = StatusTone.Neutral;
+                break;
+            case StatusKind.Running:
+                var name = custom ? "Özel" : PresetName(st.PresetId);
+                Status = StatusKind.Running;
+                StatusTitle = $"Çalışıyor · Ayar: {name}";
+                StatusDetail = "zapret servisi arka planda çalışıyor; seçili siteler açık olmalı.";
+                StatusGlyph = "\uE73E";
+                StatusTone = StatusTone.Good;
+                break;
+            default:
+                Status = StatusKind.Stopped;
+                StatusTitle = "Durduruldu";
+                StatusDetail = st.ServiceState is null
+                    ? "Kurulum tamamlanmadı. Uygula ya da Tamamen kaldır'ı kullanın."
+                    : "Servis durdu. Başlat'a basın ya da Uygula ya da Tamamen kaldır'ı kullanın.";
+                StatusGlyph = "\uE769";
+                StatusTone = StatusTone.Warn;
+                break;
         }
 
         StatusSummary = MainActions.Summary(st.DnsCryptRunning, st.DefenderExcluded, st.ServiceState);
@@ -655,6 +685,66 @@ public sealed class MainViewModel : ObservableObject
             _log.Write("Ayarlar uygulandı.", LogKind.Success);
             HasPendingChanges = false;
         });
+    }
+
+    private async Task ToggleTempAsync()
+    {
+        if (IsTemp)
+        {
+            StopTemp("Geçici çalıştırma durduruldu.");
+            await RefreshStatusAsync();
+            return;
+        }
+        var s = SettingsOrWarn();
+        if (s is null) return;
+        await RunAsync("Geçici çalıştırılıyor…", async () =>
+        {
+            _log.Write("Geçici çalıştırma başlıyor: servis kurulmayacak, program kapanınca durur.");
+            try
+            {
+                var args = await Task.Run(() => _svc.Temp.Start(s));
+                _log.Write("winws " + string.Join(' ', args));
+                IsTemp = true;
+                _tempTimer.Start();
+                _log.Write("Geçici çalışıyor.", LogKind.Success);
+            }
+            catch (InvalidOperationException e)
+            {
+                _log.Write("Geçici çalıştırma başlamadı: " + e.Message, LogKind.Error);
+                MessageBox.Show(e.Message + ".\n\n" + WinwsDiagnostics.StartFailedHint, "Zapret GUI · Geçici çalıştırma",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        });
+    }
+
+    private void StopTemp(string message)
+    {
+        _tempTimer.Stop();
+        try { _svc.Temp.Stop(); }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            _log.Write("winws durdurulamadı: " + e.Message, LogKind.Error);
+        }
+        IsTemp = false;
+        _log.Write(message);
+    }
+
+    /// <summary>winws kendiliğinden kapandıysa (çökme, başka program) durumu geri alır.</summary>
+    private async Task CheckTempAsync()
+    {
+        if (!IsTemp || !_svc.Temp.CheckExited()) return;
+        _tempTimer.Stop();
+        IsTemp = false;
+        _log.Write("Geçici çalışan winws beklenmedik şekilde kapandı.", LogKind.Error);
+        await RefreshStatusAsync();
+    }
+
+    /// <summary>Pencere kapanırken: geçici winws'yi açıkça durdurur (iş nesnesi de yedek olarak öldürür).</summary>
+    public void Shutdown()
+    {
+        _tempTimer.Stop();
+        try { _svc.Temp.Stop(); }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
     }
 
     private Task PrimaryAsync() => PrimaryKind == PrimaryAction.Install ? InstallAsync() : ToggleRunAsync();
