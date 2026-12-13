@@ -15,9 +15,9 @@ public sealed class CustomStrategyForm
     public const string RepeatsField = "Repeats";
 
     public static IReadOnlyList<string> MethodOptions { get; } =
-        ["fake", "multisplit", "multidisorder", "fakedsplit", "fakeddisorder", "hostfakesplit"];
+        ["syndata", "fake", "multisplit", "multidisorder", "fakedsplit", "fakeddisorder", "hostfakesplit"];
 
-    public static IReadOnlyList<string> FoolingOptions { get; } = ["md5sig", "badseq", "badsum", "datanoack"];
+    public static IReadOnlyList<string> FoolingOptions { get; } = ["badseq", "md5sig", "badsum", "datanoack"];
 
     private const string KnownMethod = "fake";
 

@@ -22,7 +22,7 @@ public class CustomStrategyFormTests
         var r = F(["multisplit", "fake"], " 2 ", "5", "", ["md5sig", "badseq"], "6").Parse();
 
         Assert.Empty(r.Errors);
-        Assert.Equal(new CustomStrategy("fake,multisplit", "2", null, 5, null, "md5sig,badseq", 6), r.Strategy);
+        Assert.Equal(new CustomStrategy("fake,multisplit", "2", null, 5, null, "badseq,md5sig", 6), r.Strategy);
     }
 
     [Fact]

@@ -2,7 +2,10 @@
 # Yalnızca derler ve paketler; sisteme dokunmaz, hiçbir şey indirmez (NuGet paketleri zaten kullanımda).
 $ErrorActionPreference = 'Stop'
 $root    = Resolve-Path (Join-Path $PSScriptRoot '..')
-$version = '0.2'
+$csproj  = Join-Path $root 'src\ZapretGui.App\ZapretGui.App.csproj'
+$full    = ([xml](Get-Content $csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+if (-not $full) { throw 'csproj içinde Version bulunamadı.' }
+$version = ($full -split '\.')[0..1] -join '.'   # 0.2.0 -> 0.2
 $dagitim = Join-Path $root 'dagitim'
 $out     = Join-Path $dagitim 'out'
 $zip     = Join-Path $dagitim "ZapretGUI-$version.zip"

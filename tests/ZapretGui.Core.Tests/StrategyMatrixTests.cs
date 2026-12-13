@@ -91,4 +91,16 @@ public class StrategyMatrixTests
         var r = CustomStrategyForm.From(c).Parse();
         Assert.Equal("rnd", r.Strategy!.FakeTlsMod);
     }
+
+    [Fact]
+    public void Every_candidate_survives_form_round_trip_unchanged()
+    {
+        foreach (var p in StrategyMatrix.Deep())
+        {
+            var c = new CustomStrategy(p.Method, p.SplitPos, p.SplitSeqOvl, p.Ttl, p.AutoTtl, p.Fooling, p.Repeats, p.FakeTlsMod);
+            var r = CustomStrategyForm.From(c).Parse();
+            Assert.True(r.Strategy is not null, $"{p.Id}: {string.Join(";", r.Errors.Values)}");
+            Assert.Equal(c, r.Strategy);
+        }
+    }
 }

@@ -593,7 +593,13 @@ public sealed class MainViewModel : ObservableObject
             {
                 FindPercent = p.Total == 0 ? 0 : 100.0 * p.Done / p.Total;
                 if (p.Phase == "Ölçüm") { FindText = "Engelsiz durum ölçülüyor…"; return; }
-                if (p.Phase == "Bitti") return;
+                if (p.Phase == "Bitti")
+                {
+                    // Tarama bitti; uygulama aşaması iptal edilemez (yarım kalmış servis kurulumu olmasın).
+                    IsFinding = false;
+                    BusyText = "Uygulanıyor…";
+                    return;
+                }
                 var desc = p.CurrentName.Contains(" · ") ? p.CurrentName[(p.CurrentName.IndexOf(" · ", StringComparison.Ordinal) + 3)..] : p.CurrentName;
                 FindText = $"Tarama {Math.Min(p.Done + 1, p.Total)}/{p.Total} · {desc}";
                 FindEta = p.Done == 0 ? "" : "Kalan süre en çok ~" + FormatEta(TimeSpan.FromTicks(clock.Elapsed.Ticks / p.Done * (p.Total - p.Done)));
@@ -607,8 +613,8 @@ public sealed class MainViewModel : ObservableObject
             }
             catch (OperationCanceledException)
             {
-                AutoFindResult = "İptal edildi; eski ayar korundu";
-                _log.Write("Tarama iptal edildi; servis eski haliyle çalışıyor.");
+                AutoFindResult = "İptal edildi";
+                _log.Write("Tarama iptal edildi.");
                 return;
             }
             finally
@@ -618,16 +624,42 @@ public sealed class MainViewModel : ObservableObject
             }
 
             AutoFindResult = r.Message;
-            _log.Write(r.Message, r.Outcome is AutoSetupOutcome.AppliedFull ? LogKind.Success : LogKind.Info);
+            _log.Write(r.Message, r.Outcome is AutoSetupOutcome.AppliedFull ? LogKind.Success
+                : r.ServiceRunning ? LogKind.Info : LogKind.Error);
             if (r.Outcome is AutoSetupOutcome.AppliedFull or AutoSetupOutcome.AppliedPartial)
             {
                 // Uygulanan yöntem alanlara ve Ayarlar'daki etikete yansısın.
                 var saved = await Task.Run(() => SettingsStore.Load(_svc.Paths.SettingsFile));
                 LoadSettings(saved);
             }
-            if (r.Outcome is AutoSetupOutcome.NothingFound)
-                MessageBox.Show(r.Message, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (r.Outcome is AutoSetupOutcome.NothingFound or AutoSetupOutcome.NoInternet or AutoSetupOutcome.StartFailed || !r.ServiceRunning)
+                MessageBox.Show(r.Message, "Zapret GUI", MessageBoxButton.OK,
+                    r.ServiceRunning ? MessageBoxImage.Information : MessageBoxImage.Warning);
         });
+    }
+
+    /// <summary>Pencere kapanırken çağrılır: true = kapanabilir. Tarama sürüyorsa onay ister, iptal eder ve servis geri gelene dek bekler.</summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (!IsBusy) return true;
+        if (!_findCts?.IsCancellationRequested ?? false)
+        {
+            var ans = MessageBox.Show(
+                "Tarama sürüyor. Kapatırsan tarama iptal edilir ve zapret servisi eski haline döndürülür (birkaç saniye sürer).\n\nKapatılsın mı?",
+                "Zapret GUI", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (ans != MessageBoxResult.Yes) return false;
+            _findCts?.Cancel();
+        }
+        else if (!IsFinding)
+        {
+            var ans = MessageBox.Show(
+                "Bir işlem sürüyor (" + BusyText + "). Şimdi kapatmak yarım kalmış bir kuruluma yol açabilir.\n\nYine de kapatılsın mı?",
+                "Zapret GUI", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            return ans == MessageBoxResult.Yes;
+        }
+        // Servis geri gelene (RunAsync bitene) kadar bekle; en çok ~2 dk.
+        for (var i = 0; i < 1200 && IsBusy; i++) await Task.Delay(100);
+        return true;
     }
 
     private static string FormatEta(TimeSpan t) =>

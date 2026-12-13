@@ -36,6 +36,7 @@ public sealed class DryRunProbe(DryRunNetwork network) : IProbe
     public async Task<bool> CheckAsync(Uri target, CancellationToken ct)
     {
         await Task.Delay(120, ct);
+        if (AutoFinder.ControlTargets.Contains(target)) return true;
         return network.OpensEverything;
     }
 }

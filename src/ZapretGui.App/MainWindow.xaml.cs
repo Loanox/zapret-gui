@@ -29,6 +29,27 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await vm.InitializeAsync();
     }
 
+    private bool _closeApproved, _closeAsking;
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_closeApproved || !_vm.IsBusy) return;
+        // Tarama/kurulum sürerken kapanmak servisi durmuş, winws'yi yetim bırakabilir: önce onay + geri alma.
+        e.Cancel = true;
+        if (_closeAsking) return;
+        _closeAsking = true;
+        try
+        {
+            if (await _vm.ConfirmCloseAsync())
+            {
+                _closeApproved = true;
+                Close();
+            }
+        }
+        finally { _closeAsking = false; }
+    }
+
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.StatusColor))

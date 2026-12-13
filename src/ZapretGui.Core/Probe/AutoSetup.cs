@@ -4,66 +4,85 @@ using ZapretGui.Core.Strategy;
 
 namespace ZapretGui.Core.Probe;
 
-public enum AutoSetupOutcome { NoBlock, AppliedFull, AppliedPartial, Declined, NothingFound }
+public enum AutoSetupOutcome { NoBlock, AppliedFull, AppliedPartial, Declined, NothingFound, NoInternet, StartFailed, Cancelled }
 
-public record AutoSetupResult(AutoSetupOutcome Outcome, FindResult Find, string Message);
+/// <param name="Find">İptal ya da hata ile bitenlerde null olabilir.</param>
+/// <param name="ServiceRunning">Servis kurulu değilse true; kuruluysa işlem sonunda gerçekten çalışıyor mu.</param>
+public record AutoSetupResult(AutoSetupOutcome Outcome, FindResult? Find, string Message, bool ServiceRunning = true);
 
 /// <summary>
 /// Otomatik bul akışı: servisi durdurur, adayları dener, bulunanı uygular; her yolda (iptal ve hata dahil)
-/// servisi eski haliyle çalışır bırakır.
+/// servisi eski haliyle çalışır bırakmaya çalışır ve sonucu doğrular.
 /// </summary>
 public class AutoSetup(AutoFinder finder, Installer installer, Paths paths)
 {
+    private const string StartHint = " Servis şu an KAPALI olabilir: ana ekrandan Başlat'a basın.";
+
     /// <param name="installed">Servis kurulu mu; kuruluysa denemeler için durdurulur ve sonunda yeniden başlatılır/uygulanır.</param>
-    /// <param name="confirmPartial">Yalnız bazı siteler açılıyorsa "yine de uygula" sorusu; true = uygula.</param>
+    /// <param name="confirmPartial">Yalnız bazı siteler açılıyorsa "yine de uygula" sorusu; true = uygula. Servis o sırada çalışır durumdadır.</param>
     public async Task<AutoSetupResult> RunAsync(AppSettings s, bool installed, bool deep, bool skipPresets,
         Func<FindResult, Task<bool>> confirmPartial, IProgress<FindProgress>? progress, IProgress<string> log, CancellationToken ct)
     {
-        if (installed)
-        {
-            log.Report("Denemeler için servis durduruluyor.");
-            await installer.StopAsync();
-        }
-
         FindResult r;
-        try { r = await finder.FindAsync(s, paths, deep, progress, ct, skipPresets); }
+        try
+        {
+            if (installed)
+            {
+                log.Report("Denemeler için servis durduruluyor.");
+                await installer.StopAsync();
+            }
+            r = await finder.FindAsync(s, paths, deep, progress, ct, skipPresets);
+        }
+        catch (OperationCanceledException)
+        {
+            var ok = !installed || await RestoreAsync(log);
+            return new(AutoSetupOutcome.Cancelled, null,
+                "Tarama iptal edildi; " + (ok ? "servis eski haliyle çalışıyor." : "eski ayar korundu." + StartHint), ok);
+        }
         catch
         {
-            if (installed) Restore(log);
+            if (installed) await RestoreAsync(log);
             throw;
         }
 
+        if (r.Stop == FindStop.NoInternet)
+            return await Done(AutoSetupOutcome.NoInternet, r, installed, log,
+                "İnternet bağlantısı yok; tarama yapılamadı. Bağlantıyı kontrol edip yeniden dene. Ayar değiştirilmedi.");
+
+        if (r.Stop == FindStop.StartFailed)
+            return await Done(AutoSetupOutcome.StartFailed, r, installed, log,
+                "winws başlatılamadı" + (string.IsNullOrEmpty(r.Detail) ? "" : $" ({r.Detail})") + ". Büyük olasılıkla başka bir WinDivert/VPN/" +
+                "GoodbyeDPI programı çalışıyor ya da antivirüs winws.exe'yi engelledi. Onları kapatıp yeniden dene. Ayar değiştirilmedi.");
+
         if (r.NoBlock)
-        {
-            if (installed) Restore(log);
-            return new(AutoSetupOutcome.NoBlock, r, "Engel bulunamadı: siteler zaten açılıyor. Ayar değiştirilmedi.");
-        }
+            return await Done(AutoSetupOutcome.NoBlock, r, installed, log, "Engel bulunamadı: siteler zaten açılıyor. Ayar değiştirilmedi.");
 
         if (r.Best is null)
-        {
-            if (installed) Restore(log);
-            return new(AutoSetupOutcome.NothingFound, r,
-                $"Hiçbir yöntem işe yaramadı (0/{r.Total} site açıldı). Eski ayar korundu, servis eskisi gibi çalışıyor.");
-        }
+            return await Done(AutoSetupOutcome.NothingFound, r, installed, log,
+                $"Hiçbir yöntem işe yaramadı (0/{r.Total} site açıldı). Eski ayar korundu.");
 
         if (!r.Complete)
         {
-            var yes = false;
-            try { yes = await confirmPartial(r); }
-            catch { if (installed) Restore(log); throw; }
+            // Soru sorulurken kullanıcı internetsiz kalmasın: önce servis eski haliyle geri gelir.
+            var running = !installed || await RestoreAsync(log);
+            var yes = await confirmPartial(r);
             if (!yes)
-            {
-                if (installed) Restore(log);
-                return new(AutoSetupOutcome.Declined, r, "Vazgeçildi. Eski ayar korundu.");
-            }
+                return new(AutoSetupOutcome.Declined, r, "Vazgeçildi. Eski ayar korundu." + (running ? "" : StartHint), running);
         }
 
         await ApplyAsync(s, r.Best, installed, log);
         var summary = $"{r.Passed}/{r.Total} site açıldı";
+        var stopNote = r.Stop == FindStop.NoImprovement ? " Tarama, iyileşme olmadığı için erken bitirildi; tüm yöntemleri denemek için Ayarlar > Gelişmiş > Derin tarama." : "";
         return r.Complete
             ? new(AutoSetupOutcome.AppliedFull, r, $"Bulundu ve uygulandı: {r.Best.Name} ({summary}).")
             : new(AutoSetupOutcome.AppliedPartial, r,
-                $"Kısmen uygulandı: {r.Best.Name} ({summary}). Açılmayanlar: {NotOpenedText(r)}.");
+                $"Kısmen uygulandı: {r.Best.Name} ({summary}). Açılmayanlar: {NotOpenedText(r)}.{stopNote}");
+    }
+
+    private async Task<AutoSetupResult> Done(AutoSetupOutcome outcome, FindResult r, bool installed, IProgress<string> log, string message)
+    {
+        var ok = !installed || await RestoreAsync(log);
+        return new(outcome, r, message + (ok ? (installed ? " Servis eski haliyle çalışıyor." : "") : StartHint), ok);
     }
 
     public static string NotOpenedText(FindResult r) => string.Join(", ", r.NotOpened.Select(u => u.Host));
@@ -102,13 +121,19 @@ public class AutoSetup(AutoFinder finder, Installer installer, Paths paths)
         log.Report("Bulunan ayar uygulandı.");
     }
 
-    private void Restore(IProgress<string> log)
+    /// <summary>Servisi başlatır ve gerçekten çalıştığını doğrular; olmadıysa false (nedeni log'a yazılır).</summary>
+    private async Task<bool> RestoreAsync(IProgress<string> log)
     {
         try
         {
-            installer.Start();
-            log.Report("Servis eski haliyle yeniden başlatıldı.");
+            if (await installer.StartAndWaitAsync())
+            {
+                log.Report("Servis eski haliyle yeniden başlatıldı.");
+                return true;
+            }
+            log.Report("Servis başlatıldı ama çalışır duruma geçmedi.");
         }
         catch (Exception e) { log.Report("Servis yeniden başlatılamadı: " + e.Message); }
+        return false;
     }
 }

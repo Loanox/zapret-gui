@@ -89,6 +89,13 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
 
     public void Start() => ops.RunBat(Bat("baslat.bat"));
 
+    /// <summary>baslat.bat'ı çalıştırır ve servis gerçekten RUNNING olana kadar bekler; olmazsa false.</summary>
+    public async Task<bool> StartAndWaitAsync()
+    {
+        ops.RunBat(Bat("baslat.bat"));
+        return await WaitRunningAsync(ZapretService);
+    }
+
     public UndoReport Uninstall() => journal.UndoAll(ops);
 
     public InstallStatus Status() => new(

@@ -36,8 +36,9 @@ public class AutoFinderTests
 
     private sealed class FakeProbe(FakeRunner runner, Func<string?, string, bool> open) : IProbe
     {
+        public bool Internet = true;
         public Task<bool> CheckAsync(Uri target, CancellationToken ct) =>
-            Task.FromResult(open(runner.Active, target.ToString()));
+            Task.FromResult(AutoFinder.ControlTargets.Contains(target) ? Internet : open(runner.Active, target.ToString()));
     }
 
     private sealed class ListProgress : IProgress<FindProgress>
@@ -170,6 +171,7 @@ public class AutoFinderTests
     {
         public Task<bool> CheckAsync(Uri target, CancellationToken ct)
         {
+            if (AutoFinder.ControlTargets.Contains(target)) return Task.FromResult(true);
             if (r.Active != null) { cts.Cancel(); ct.ThrowIfCancellationRequested(); }
             return Task.FromResult(false);
         }
@@ -200,6 +202,51 @@ public class AutoFinderTests
         var res = await Find(f, s, deep: false);
         Assert.Equal("genel-1", res.Best!.Id);
         Assert.NotNull(s.Custom);
+    }
+
+    [Fact]
+    public async Task No_internet_when_nothing_opens_even_control_sites()
+    {
+        var r = new FakeRunner(Base);
+        var probe = new FakeProbe(r, (_, _) => false) { Internet = false };
+        var res = await Find(new AutoFinder(r, probe), S(SiteGroup.Steam), deep: true);
+        Assert.Equal(FindStop.NoInternet, res.Stop);
+        Assert.Equal(0, r.Starts);
+    }
+
+    [Fact]
+    public async Task Stops_after_patience_with_partial_result_in_auto_mode()
+    {
+        // Üçüncü hazır ayar tek siteyi açar; sonrası iyileşmez.
+        var (f, r) = Make((a, t) => a == PresetCatalog.All[2].Id && t.Contains("discord.com"));
+        var res = await Find(f, S(SiteGroup.Discord, SiteGroup.Steam), deep: true);
+        Assert.Equal(FindStop.NoImprovement, res.Stop);
+        Assert.Equal(PresetCatalog.All[2].Id, res.Best!.Id);
+        Assert.False(res.Complete);
+        Assert.Equal(PresetCount + AutoFinder.Patience, r.Starts);
+    }
+
+    [Fact]
+    public async Task Explicit_deep_scan_does_not_use_patience()
+    {
+        var (f, r) = Make((a, t) => a == PresetCatalog.All[2].Id && t.Contains("discord.com"));
+        // Hazır ayarlar atlanınca partial kazanan yok; matristeki ilk aday tek siteyi açsın.
+        var first = StrategyMatrix.Deep()[3];
+        (f, r) = Make((a, t) => a == first.Id && t.Contains("discord.com"));
+        var res = await Find(f, S(SiteGroup.Discord, SiteGroup.Steam), deep: true, skipPresets: true);
+        Assert.Equal(FindStop.None, res.Stop);
+        Assert.Equal(StrategyMatrix.Deep().Count, r.Starts);
+    }
+
+    [Fact]
+    public async Task Never_started_winws_stops_after_three_failures()
+    {
+        var (f, r) = Make((_, _) => false);
+        r.Throwing = [.. PresetCatalog.All.Concat(StrategyMatrix.Deep()).Select(p => p.Id)];
+        var res = await Find(f, S(SiteGroup.Steam), deep: true);
+        Assert.Equal(FindStop.StartFailed, res.Stop);
+        Assert.Equal(AutoFinder.MaxStartFailures, r.Starts);
+        Assert.Contains("winws", res.Detail);
     }
 
     [Fact]

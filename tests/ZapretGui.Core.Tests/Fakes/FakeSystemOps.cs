@@ -35,7 +35,7 @@ public sealed class FakeSystemOps : ISystemOps
     public CommandResult RunBat(string batPath)
     {
         Rec("RunBat:" + batPath);
-        if (RealisticServices && BatResult.ExitCode == 0 && Path.GetFileName(batPath) == "kur.bat") ServiceStates["zapretgui"] = "RUNNING";
+        if (RealisticServices && BatResult.ExitCode == 0 && Path.GetFileName(batPath) is "kur.bat" or "baslat.bat") ServiceStates["zapretgui"] = "RUNNING";
         return BatResult;
     }
     public void DeleteService(string name)

@@ -37,12 +37,15 @@ public class AutoSetupTests : IDisposable
         public IReadOnlyList<string>? Active;
         public Func<IReadOnlyList<string>?, string, bool> Open = (_, _) => false;
         public CancellationTokenSource? CancelOnStart;
+        public bool Internet = true;
+        public Exception? StartThrows;
     }
 
     private sealed class Runner(Net n) : IStrategyRunner
     {
         public IDisposable Start(IReadOnlyList<string> args)
         {
+            if (n.StartThrows is not null) throw n.StartThrows;
             n.Active = args;
             n.CancelOnStart?.Cancel();
             return new H(n);
@@ -55,6 +58,7 @@ public class AutoSetupTests : IDisposable
         public Task<bool> CheckAsync(Uri t, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            if (AutoFinder.ControlTargets.Contains(t)) return Task.FromResult(n.Internet);
             return Task.FromResult(n.Open(n.Active, t.ToString()));
         }
     }
@@ -132,7 +136,10 @@ public class AutoSetupTests : IDisposable
     {
         using var cts = new CancellationTokenSource();
         _net.CancelOnStart = cts;
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(S(SiteGroup.Discord), ct: cts.Token));
+        var res = await Run(S(SiteGroup.Discord), ct: cts.Token);
+        Assert.Equal(AutoSetupOutcome.Cancelled, res.Outcome);
+        Assert.True(res.ServiceRunning);
+        Assert.Contains("eski haliyle çalışıyor", res.Message);
         Assert.Contains(Bat("baslat.bat"), _ops.Calls);
         Assert.Null(_net.Active);
         Assert.False(File.Exists(_p.SettingsFile));
@@ -163,6 +170,84 @@ public class AutoSetupTests : IDisposable
         Assert.Equal(AutoSetupOutcome.AppliedPartial, res.Outcome);
         Assert.Contains("gateway.discord.gg", res.Message);
         Assert.Equal(7, SettingsStore.Load(_p.SettingsFile).Custom!.Ttl);
+    }
+
+    [Fact]
+    public async Task Stop_failure_still_restores_service()
+    {
+        _ops.ServiceStates["zapretgui"] = "STOP_PENDING";
+        var setup = Make();
+        await Assert.ThrowsAsync<InstallException>(() =>
+            setup.RunAsync(S(SiteGroup.Discord), true, true, false, _ => Task.FromResult(true), null, Log, default));
+        Assert.Contains(Bat("baslat.bat"), _ops.Calls);
+    }
+
+    [Fact]
+    public async Task Restore_failure_is_reported_truthfully()
+    {
+        _ops.RealisticServices = false; // baslat.bat servisi RUNNING yapmaz
+        _net.Open = (_, _) => true;
+        _ops.ServiceStates["zapretgui"] = "STOPPED";
+        var res = await Make().RunAsync(S(SiteGroup.Discord), true, true, false, _ => Task.FromResult(true), null, Log, default);
+        Assert.Equal(AutoSetupOutcome.NoBlock, res.Outcome);
+        Assert.False(res.ServiceRunning);
+        Assert.Contains("KAPALI olabilir", res.Message);
+        Assert.DoesNotContain("eski haliyle çalışıyor", res.Message);
+    }
+
+    [Fact]
+    public async Task Partial_question_is_asked_after_service_is_restored()
+    {
+        _net.Open = OnlyDiscordCom;
+        var calls = -1;
+        await Run(S(SiteGroup.Discord), confirm: _ =>
+        {
+            calls = _ops.Calls.Count(c => c == Bat("baslat.bat"));
+            return Task.FromResult(false);
+        });
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task No_internet_stops_without_scanning()
+    {
+        _net.Internet = false;
+        var res = await Run(S(SiteGroup.Discord));
+        Assert.Equal(AutoSetupOutcome.NoInternet, res.Outcome);
+        Assert.Contains("İnternet bağlantısı yok", res.Message);
+        Assert.Null(_net.Active);
+        Assert.Contains(Bat("baslat.bat"), _ops.Calls);
+        Assert.False(File.Exists(_p.SettingsFile));
+    }
+
+    [Fact]
+    public async Task Winws_start_failures_stop_scan_with_clear_message()
+    {
+        _net.StartThrows = new InvalidOperationException("winws başlatılamadı (çıkış kodu 1)");
+        var res = await Run(S(SiteGroup.Discord));
+        Assert.Equal(AutoSetupOutcome.StartFailed, res.Outcome);
+        Assert.Contains("WinDivert", res.Message);
+        Assert.Contains("çıkış kodu 1", res.Message);
+        Assert.Contains(Bat("baslat.bat"), _ops.Calls);
+        Assert.False(File.Exists(_p.SettingsFile));
+    }
+
+    [Fact]
+    public async Task Win32Exception_from_start_is_treated_as_start_failure()
+    {
+        _net.StartThrows = new System.ComponentModel.Win32Exception(2, "dosya yok");
+        var res = await Run(S(SiteGroup.Discord));
+        Assert.Equal(AutoSetupOutcome.StartFailed, res.Outcome);
+    }
+
+    [Fact]
+    public async Task Apply_failure_restores_old_settings_and_rethrows()
+    {
+        _net.Open = (a, _) => HasArg(a, "--dpi-desync-ttl=4") && HasArg(a, "--dpi-desync=fake");
+        _ops.ThrowOn.Add("DeleteService:zapretgui");
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(S(SiteGroup.Discord)));
+        // Yeni ayar uygulanamadı: eski ayarla yeniden denendi (iki kez silme girişimi).
+        Assert.True(_ops.Calls.Count(c => c == "DeleteService:zapretgui") >= 2);
     }
 
     [Fact]
