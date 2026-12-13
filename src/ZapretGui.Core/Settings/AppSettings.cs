@@ -17,4 +17,12 @@ public class AppSettings
     public bool Quic { get; set; } = false;
     public bool DnsCrypt { get; set; } = true;
     public CustomStrategy? Custom { get; set; } = null;
+    /// <summary>Özel yöntem tarama ile bulunduysa kısa açıklaması ("Tarama ile bulundu: ..."); elle girilende null.</summary>
+    public string? CustomNote { get; set; } = null;
+
+    public AppSettings Clone() => new()
+    {
+        PresetId = PresetId, Scope = Scope, Groups = [.. Groups], UserDomains = [.. UserDomains],
+        AutoStart = AutoStart, Quic = Quic, DnsCrypt = DnsCrypt, Custom = Custom, CustomNote = CustomNote,
+    };
 }

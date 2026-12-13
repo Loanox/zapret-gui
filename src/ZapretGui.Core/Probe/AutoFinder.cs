@@ -30,11 +30,8 @@ public class AutoFinder(IStrategyRunner runner, IProbe probe, TimeSpan settle = 
         CancellationToken ct, bool skipPresets = false)
     {
         // Özel yöntem aday ayarını ezmesin; çağıranın ayarına dokunma.
-        var settings = new AppSettings
-        {
-            PresetId = s.PresetId, Scope = s.Scope, Groups = [.. s.Groups], UserDomains = [.. s.UserDomains],
-            AutoStart = s.AutoStart, Quic = s.Quic, DnsCrypt = s.DnsCrypt, Custom = null
-        };
+        var settings = s.Clone();
+        settings.Custom = null;
 
         var targets = settings.Groups.OrderBy(g => g)
             .SelectMany(SiteGroups.ProbeTargets).Distinct().Select(t => new Uri(t)).ToList();

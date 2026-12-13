@@ -10,6 +10,7 @@ using ZapretGui.App.Infrastructure;
 using ZapretGui.Core.Download;
 using ZapretGui.Core.Install;
 using ZapretGui.Core.Journal;
+using ZapretGui.Core.Probe;
 using ZapretGui.Core.Settings;
 using ZapretGui.Core.Sites;
 using ZapretGui.Core.Strategy;
@@ -40,7 +41,9 @@ public sealed class MainViewModel : ObservableObject
         InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanAct && !IsInstalled);
         ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => CanAct && IsInstalled);
         ToggleRunCommand = new AsyncRelayCommand(ToggleRunAsync, () => CanAct && IsInstalled);
-        AutoFindCommand = new AsyncRelayCommand(AutoFindAsync, () => CanAct);
+        AutoFindCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: false), () => CanAct);
+        DeepScanCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: true), () => CanAct);
+        CancelFindCommand = new RelayCommand(() => _findCts?.Cancel(), () => IsFinding);
         UninstallCommand = new AsyncRelayCommand(UninstallAsync, () => CanAct && HasJournal);
         RefreshCommand = new AsyncRelayCommand(() => RunAsync("Durum okunuyor…", () => Task.CompletedTask), () => !IsBusy);
         ElevateCommand = new RelayCommand(Elevate);
@@ -188,6 +191,28 @@ public sealed class MainViewModel : ObservableObject
     public string Repeats { get => _repeats; set { if (Set(ref _repeats, value)) OnAdvancedChanged(); } }
 
     private int? _splitSeqOvl;
+    private string? _fakeTlsMod;
+
+    private string? _customNote;
+    /// <summary>Özel yöntem tarama ile bulunduysa "Tarama ile bulundu: ..."; elle değiştirilince silinir.</summary>
+    public string CustomNote => UseCustom ? _customNote ?? "" : "";
+    public ICommand BackToPresetCommand => _backToPreset ??= new RelayCommand(() => UseCustom = false);
+    private ICommand? _backToPreset;
+
+    // ---- Tarama ilerlemesi ----
+    private CancellationTokenSource? _findCts;
+    private bool _isFinding;
+    public bool IsFinding
+    {
+        get => _isFinding;
+        private set { if (Set(ref _isFinding, value)) CommandManager.InvalidateRequerySuggested(); }
+    }
+    private double _findPercent;
+    public double FindPercent { get => _findPercent; private set => Set(ref _findPercent, value); }
+    private string _findText = "";
+    public string FindText { get => _findText; private set => Set(ref _findText, value); }
+    private string _findEta = "";
+    public string FindEta { get => _findEta; private set => Set(ref _findEta, value); }
 
     private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
     public string MethodError => _errors.GetValueOrDefault(CustomStrategyForm.MethodField, "");
@@ -208,6 +233,8 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ApplyCommand { get; }
     public ICommand ToggleRunCommand { get; }
     public ICommand AutoFindCommand { get; }
+    public ICommand DeepScanCommand { get; }
+    public ICommand CancelFindCommand { get; }
     public ICommand UninstallCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand ElevateCommand { get; }
@@ -252,7 +279,7 @@ public sealed class MainViewModel : ObservableObject
             Quic = s.Quic;
 
             var form = s.Custom is { } c ? CustomStrategyForm.From(c) : CustomStrategyForm.From(new CustomStrategy(SelectedPreset.Method,
-                SelectedPreset.SplitPos, SelectedPreset.SplitSeqOvl, SelectedPreset.Ttl, SelectedPreset.AutoTtl, SelectedPreset.Fooling, SelectedPreset.Repeats));
+                SelectedPreset.SplitPos, SelectedPreset.SplitSeqOvl, SelectedPreset.Ttl, SelectedPreset.AutoTtl, SelectedPreset.Fooling, SelectedPreset.Repeats, SelectedPreset.FakeTlsMod));
             foreach (var m in Methods) m.Load(form.Methods.Contains(m.Value));
             foreach (var f in Foolings) f.Load(form.Fooling.Contains(f.Value));
             SplitPos = form.SplitPos;
@@ -260,9 +287,12 @@ public sealed class MainViewModel : ObservableObject
             AutoTtl = form.AutoTtl;
             Repeats = form.Repeats;
             _splitSeqOvl = form.SplitSeqOvl;
+            _fakeTlsMod = form.FakeTlsMod;
+            _customNote = s.Custom is not null ? s.CustomNote : null;
             UseCustom = s.Custom is not null;
         }
         finally { _loading = false; }
+        _noteForm = FormKey();
         OnAdvancedChanged();
     }
 
@@ -277,10 +307,18 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_loading) return;
         _errors = UseCustom ? Form().Parse().Errors : new Dictionary<string, string>();
+        // Alanlar elle değiştiyse "tarama ile bulundu" notu artık doğru değil (açma/kapama notu silmez).
+        if (_customNote is not null && UseCustom && _noteForm is not null && _noteForm != FormKey()) _customNote = null;
+        OnPropertyChanged(nameof(CustomNote));
         foreach (var n in new[] { nameof(MethodError), nameof(SplitPosError), nameof(TtlError), nameof(AutoTtlError), nameof(FoolingError), nameof(RepeatsError) })
             OnPropertyChanged(n);
         OnSettingsChanged();
     }
+
+    private string? _noteForm;
+
+    private string FormKey() => string.Join("|", Methods.Where(m => m.IsSelected).Select(m => m.Value)) + "#" + SplitPos + "#" + Ttl +
+        "#" + AutoTtl + "#" + string.Join(",", Foolings.Where(f => f.IsSelected).Select(f => f.Value)) + "#" + Repeats;
 
     private CustomStrategyForm Form() => new()
     {
@@ -291,6 +329,7 @@ public sealed class MainViewModel : ObservableObject
         Fooling = Foolings.Where(f => f.IsSelected).Select(f => f.Value).ToList(),
         Repeats = Repeats,
         SplitSeqOvl = _splitSeqOvl,
+        FakeTlsMod = _fakeTlsMod,
     };
 
     private IEnumerable<string> DomainLines() =>
@@ -348,6 +387,7 @@ public sealed class MainViewModel : ObservableObject
             DnsCrypt = DnsCrypt,
             Quic = Quic,
             Custom = custom,
+            CustomNote = custom is null ? null : _customNote,
         };
     }
 
@@ -479,17 +519,25 @@ public sealed class MainViewModel : ObservableObject
     private static string PresetName(string? id) =>
         PresetCatalog.All.FirstOrDefault(p => p.Id == id)?.Name ?? id ?? "?";
 
-    private Task InstallAsync()
+    private async Task InstallAsync()
     {
         var s = SettingsOrWarn();
-        if (s is null) return Task.CompletedTask;
-        return RunAsync("Kuruluyor…", async () =>
+        if (s is null) return;
+        var installedOk = false;
+        await RunAsync("Kuruluyor…", async () =>
         {
             if (!await ConfirmDnsChangeAsync(s)) return;
             _log.Write("Kurulum başlıyor.");
             await Task.Run(() => _svc.Installer.InstallAsync(s, _log.Progress(), CancellationToken.None));
             _log.Write("Kurulum tamamlandı.", LogKind.Success);
+            installedOk = true;
         });
+        // Kullanıcı hiçbir şey yapıştırmaz: Kur bitince çalışan yöntem kendiliğinden aranır ve uygulanır.
+        if (installedOk)
+        {
+            _log.Write("Kurulum bitti; çalışan yöntem otomatik aranıyor.");
+            await AutoFindAsync(deep: true, skipPresets: false, auto: true);
+        }
     }
 
     private Task ApplyAsync()
@@ -515,7 +563,7 @@ public sealed class MainViewModel : ObservableObject
         });
     }
 
-    private Task AutoFindAsync()
+    private Task AutoFindAsync(bool deep, bool skipPresets, bool auto = false)
     {
         var s = SettingsOrWarn();
         if (s is null) return Task.CompletedTask;
@@ -524,59 +572,72 @@ public sealed class MainViewModel : ObservableObject
             MessageBox.Show("Otomatik bul için önce Kur'u kullanın.", "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Information);
             return Task.CompletedTask;
         }
-        // Özel yöntem her hazır ayarı ezer; denemeler hazır ayarlarla yapılır.
-        s.Custom = null;
-        var installed = IsInstalled;
+        var installed = IsInstalled || auto;
 
-        return RunAsync("Otomatik bulunuyor…", async () =>
+        return RunAsync(skipPresets ? "Derin tarama…" : "Otomatik bulunuyor…", async () =>
         {
             AutoFindResult = "";
-            if (installed && !await ConfirmDnsChangeAsync(s)) return;
-            _log.Write("Otomatik bul başlıyor.");
-            if (installed)
-            {
-                _log.Write("Denemeler için servis durduruluyor.");
-                await _svc.Installer.StopAsync();
-            }
+            if (installed && !auto && !await ConfirmDnsChangeAsync(s)) return;
+            _log.Write(skipPresets ? "Derin tarama başlıyor." : "Otomatik bul başlıyor.");
 
-            Core.Probe.AutoFindResult r;
-            try { r = await Task.Run(() => _svc.Finder.FindAsync(s, _svc.Paths, _log.Progress(), CancellationToken.None)); }
-            catch
+            using var cts = new CancellationTokenSource();
+            _findCts = cts;
+            FindPercent = 0;
+            FindText = "Engelsiz durum ölçülüyor…";
+            FindEta = "";
+            IsFinding = true;
+            var clock = Stopwatch.StartNew();
+            var lastLogged = "";
+            var progress = new Progress<FindProgress>(p =>
             {
-                if (installed) await Task.Run(_svc.Installer.Start);
-                throw;
-            }
+                FindPercent = p.Total == 0 ? 0 : 100.0 * p.Done / p.Total;
+                if (p.Phase == "Ölçüm") { FindText = "Engelsiz durum ölçülüyor…"; return; }
+                if (p.Phase == "Bitti") return;
+                var desc = p.CurrentName.Contains(" · ") ? p.CurrentName[(p.CurrentName.IndexOf(" · ", StringComparison.Ordinal) + 3)..] : p.CurrentName;
+                FindText = $"Tarama {Math.Min(p.Done + 1, p.Total)}/{p.Total} · {desc}";
+                FindEta = p.Done == 0 ? "" : "Kalan süre en çok ~" + FormatEta(TimeSpan.FromTicks(clock.Elapsed.Ticks / p.Done * (p.Total - p.Done)));
+                if (FindText != lastLogged) { lastLogged = FindText; _log.Write(FindText); }
+            });
 
-            if (r.Total == 0 || r.Passed <= 0)
+            AutoSetupResult r;
+            try
             {
-                AutoFindResult = r.Total == 0 ? "Engel bulunamadı" : $"Hiçbir hazır ayar işe yaramadı (0/{r.Total})";
-                _log.Write(AutoFindResult + "; ayar değiştirilmedi.");
-                if (installed) await Task.Run(_svc.Installer.Start);
+                r = await Task.Run(() => _svc.Setup.RunAsync(s, installed, deep, skipPresets, ConfirmPartialAsync, progress, _log.Progress(), cts.Token));
+            }
+            catch (OperationCanceledException)
+            {
+                AutoFindResult = "İptal edildi; eski ayar korundu";
+                _log.Write("Tarama iptal edildi; servis eski haliyle çalışıyor.");
                 return;
             }
-
-            var preset = PresetCatalog.Get(r.PresetId);
-            AutoFindResult = $"{preset.Name} · {r.Passed}/{r.Total} site açıldı";
-            _log.Write("Bulunan ayar: " + AutoFindResult, LogKind.Success);
-            s.PresetId = preset.Id;
-            _loading = true;
-            if (UseCustom) _log.Write("Özel yöntem kapatıldı; bulunan hazır ayar kullanılacak. Özel değerler alanlarda duruyor.");
-            try { SelectedPreset = preset; UseCustom = false; }
-            finally { _loading = false; }
-            OnAdvancedChanged();
-
-            if (installed)
+            finally
             {
-                await Task.Run(() => _svc.Installer.ApplyAsync(s, _log.Progress(), CancellationToken.None));
-                _log.Write("Bulunan ayar uygulandı.", LogKind.Success);
+                IsFinding = false;
+                _findCts = null;
             }
-            else
+
+            AutoFindResult = r.Message;
+            _log.Write(r.Message, r.Outcome is AutoSetupOutcome.AppliedFull ? LogKind.Success : LogKind.Info);
+            if (r.Outcome is AutoSetupOutcome.AppliedFull or AutoSetupOutcome.AppliedPartial)
             {
-                await Task.Run(() => SettingsStore.Save(_svc.Paths.SettingsFile, s));
-                _log.Write("Ayar kaydedildi; Kur'a basınca kullanılacak.");
+                // Uygulanan yöntem alanlara ve Ayarlar'daki etikete yansısın.
+                var saved = await Task.Run(() => SettingsStore.Load(_svc.Paths.SettingsFile));
+                LoadSettings(saved);
             }
+            if (r.Outcome is AutoSetupOutcome.NothingFound)
+                MessageBox.Show(r.Message, "Zapret GUI", MessageBoxButton.OK, MessageBoxImage.Information);
         });
     }
+
+    private static string FormatEta(TimeSpan t) =>
+        t.TotalMinutes >= 1 ? $"{(int)Math.Ceiling(t.TotalMinutes)} dk" : $"{Math.Max(1, (int)t.TotalSeconds)} sn";
+
+    private Task<bool> ConfirmPartialAsync(FindResult r) =>
+        Application.Current.Dispatcher.InvokeAsync(() => MessageBox.Show(
+            $"Hiçbir yöntem tüm siteleri açamadı. En iyisi {r.Passed}/{r.Total} siteyi açtı.\n\n" +
+            $"Açılmayan siteler: {AutoSetup.NotOpenedText(r)}\n\n" +
+            "Yine de bu yöntem uygulansın mı? Hayır dersen eski ayar korunur.",
+            "Zapret GUI · Kısmi sonuç", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes).Task;
 
     /// <summary>
     /// Şifreli DNS açıksa ve DNS henüz değiştirilmediyse, hangi bağdaştırıcıların DNS'inin 127.0.0.1 olacağını gösterip onay ister.

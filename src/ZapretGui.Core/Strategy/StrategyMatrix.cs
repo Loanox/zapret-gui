@@ -98,6 +98,10 @@ public static class StrategyMatrix
         return result;
     }
 
+    /// <summary>Kayıtlı özel yöntemin kısa özeti.</summary>
+    public static string Describe(CustomStrategy c) =>
+        Describe(new Cand(c.Method, c.SplitPos, c.SplitSeqOvl, c.Ttl, c.AutoTtl, c.Fooling, c.Repeats, c.FakeTlsMod));
+
     /// <summary>Yöntemin kısa, sade Türkçe özeti (ör. "fake, TTL 4").</summary>
     private static string Describe(Cand c)
     {

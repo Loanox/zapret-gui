@@ -2,12 +2,18 @@ using ZapretGui.Core.Probe;
 
 namespace ZapretGui.App.DryRun;
 
-/// <summary>Otomatik bul için sahte ağ: yalnız "Vodafone 2" (6 tekrar) etkinken siteler açılır.</summary>
+/// <summary>
+/// Otomatik bul için sahte ağ: hazır ayarların hiçbiri işe yaramaz; yalnız derin tarama matrisindeki
+/// "fake, TTL 7" adayı etkinken siteler açılır. Böylece akış uçtan uca (hazır ayarlar → matris → uygula) görülür.
+/// </summary>
 public sealed class DryRunNetwork
 {
     private volatile IReadOnlyList<string>? _active;
 
     public IReadOnlyList<string>? Active { get => _active; set => _active = value; }
+
+    public bool OpensEverything =>
+        _active is { } a && a.Contains("--dpi-desync=fake") && a.Contains("--dpi-desync-ttl=7");
 }
 
 public sealed class DryRunStrategyRunner(DryRunNetwork network, Action<string> log) : IStrategyRunner
@@ -29,7 +35,7 @@ public sealed class DryRunProbe(DryRunNetwork network) : IProbe
 {
     public async Task<bool> CheckAsync(Uri target, CancellationToken ct)
     {
-        await Task.Delay(250, ct);
-        return network.Active?.Contains("--dpi-desync-repeats=6") == true && network.Active?.Contains("--dpi-desync-fooling=badseq,md5sig") == true;
+        await Task.Delay(120, ct);
+        return network.OpensEverything;
     }
 }
