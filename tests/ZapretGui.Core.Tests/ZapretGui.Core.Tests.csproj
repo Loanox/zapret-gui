@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\ZapretGui.Core\ZapretGui.Core.csproj" />
     <!-- Deneme modu sahte ağı yalnız Core'a bağlı; uygulamayı açmadan uçtan uca sınanır. -->
     <Compile Include="..\..\src\ZapretGui.App\DryRun\DryRunStrategy.cs" Link="DryRunStrategy.cs" />
+    <Compile Include="..\..\src\ZapretGui.App\ViewModels\MainActions.cs" Link="MainActions.cs" />
   </ItemGroup>
 
   <ItemGroup>

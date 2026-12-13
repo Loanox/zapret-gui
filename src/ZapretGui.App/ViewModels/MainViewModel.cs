@@ -41,6 +41,7 @@ public sealed class MainViewModel : ObservableObject
         InstallCommand = new AsyncRelayCommand(InstallAsync, () => CanAct && !IsInstalled);
         ApplyCommand = new AsyncRelayCommand(ApplyAsync, () => CanAct && IsInstalled);
         ToggleRunCommand = new AsyncRelayCommand(ToggleRunAsync, () => CanAct && IsInstalled);
+        PrimaryCommand = new AsyncRelayCommand(PrimaryAsync, () => CanAct);
         AutoFindCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: false), () => CanAct);
         DeepScanCommand = new AsyncRelayCommand(() => AutoFindAsync(deep: true, skipPresets: true), () => CanAct);
         CancelFindCommand = new RelayCommand(() => _findCts?.Cancel(), () => IsFinding);
@@ -92,14 +93,40 @@ public sealed class MainViewModel : ObservableObject
     public Color StatusColor { get => _statusColor; private set => Set(ref _statusColor, value); }
 
     private bool _isInstalled;
-    public bool IsInstalled { get => _isInstalled; private set => Set(ref _isInstalled, value); }
+    public bool IsInstalled { get => _isInstalled; private set { if (Set(ref _isInstalled, value)) OnPrimaryChanged(); } }
 
     private bool _isRunning;
     public bool IsRunning
     {
         get => _isRunning;
-        private set { if (Set(ref _isRunning, value)) OnPropertyChanged(nameof(ToggleRunText)); }
+        private set { if (Set(ref _isRunning, value)) { OnPropertyChanged(nameof(ToggleRunText)); OnPrimaryChanged(); } }
     }
+
+    // Tek ana düğme: kurulu değilse Kur, kurulu ve duruyorsa Başlat, çalışıyorsa Durdur.
+    public PrimaryAction PrimaryKind => MainActions.Primary(IsInstalled, IsRunning);
+    public string PrimaryText => MainActions.PrimaryText(PrimaryKind);
+    public string PrimaryGlyph => MainActions.PrimaryGlyph(PrimaryKind);
+
+    private void OnPrimaryChanged()
+    {
+        OnPropertyChanged(nameof(PrimaryKind));
+        OnPropertyChanged(nameof(PrimaryText));
+        OnPropertyChanged(nameof(PrimaryGlyph));
+        OnPropertyChanged(nameof(ShowApply));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    // Ayarlar sekmesinde yapılıp servise henüz yazılmamış değişiklik var mı (Uygula düğmesi buna bağlı).
+    private bool _hasPendingChanges;
+    public bool HasPendingChanges
+    {
+        get => _hasPendingChanges;
+        private set { if (Set(ref _hasPendingChanges, value)) OnPropertyChanged(nameof(ShowApply)); }
+    }
+    public bool ShowApply => MainActions.ShowApply(IsInstalled, HasPendingChanges);
+
+    private string _statusSummary = "";
+    public string StatusSummary { get => _statusSummary; private set => Set(ref _statusSummary, value); }
 
     public string ToggleRunText => IsRunning ? "Durdur" : "Başlat";
 
@@ -233,6 +260,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand InstallCommand { get; }
     public ICommand ApplyCommand { get; }
     public ICommand ToggleRunCommand { get; }
+    public ICommand PrimaryCommand { get; }
     public ICommand AutoFindCommand { get; }
     public ICommand DeepScanCommand { get; }
     public ICommand CancelFindCommand { get; }
@@ -295,11 +323,13 @@ public sealed class MainViewModel : ObservableObject
         finally { _loading = false; }
         _noteForm = FormKey();
         OnAdvancedChanged();
+        HasPendingChanges = false; // yüklenen ayar servise yazılanla aynı kabul edilir
     }
 
     private void OnSettingsChanged()
     {
         if (_loading) return;
+        HasPendingChanges = true;
         UpdateInvalidDomains();
         UpdatePreview();
     }
@@ -444,6 +474,7 @@ public sealed class MainViewModel : ObservableObject
             StatusDetail = $"{bad} okunamadı. Dosya silinmedi; düzeltilene kadar işlemler kapalı.";
             StatusGlyph = "\uE7BA";
             StatusColor = Amber;
+            StatusSummary = "";
             return;
         }
         try
@@ -463,6 +494,7 @@ public sealed class MainViewModel : ObservableObject
             Status = StatusKind.Unknown;
             StatusTitle = "Durum okunamadı";
             StatusDetail = e.Message;
+            StatusSummary = "";
             StatusGlyph = "";
             StatusColor = Amber;
         }
@@ -503,6 +535,7 @@ public sealed class MainViewModel : ObservableObject
             StatusColor = Amber;
         }
 
+        StatusSummary = MainActions.Summary(st.DnsCryptRunning, st.DefenderExcluded, st.ServiceState);
         DnsOk = st.DnsCryptRunning;
         DnsBadge = st.DnsCryptRunning ? "Şifreli" : "Normal";
         DefenderOk = st.DefenderExcluded;
@@ -536,6 +569,7 @@ public sealed class MainViewModel : ObservableObject
         // Kullanıcı hiçbir şey yapıştırmaz: Kur bitince çalışan yöntem kendiliğinden aranır ve uygulanır.
         if (installedOk)
         {
+            HasPendingChanges = false;
             _log.Write("Kurulum bitti; çalışan yöntem otomatik aranıyor.");
             await AutoFindAsync(deep: true, skipPresets: false, auto: true);
         }
@@ -551,8 +585,11 @@ public sealed class MainViewModel : ObservableObject
             _log.Write("Ayarlar uygulanıyor.");
             await Task.Run(() => _svc.Installer.ApplyAsync(s, _log.Progress(), CancellationToken.None));
             _log.Write("Ayarlar uygulandı.", LogKind.Success);
+            HasPendingChanges = false;
         });
     }
+
+    private Task PrimaryAsync() => PrimaryKind == PrimaryAction.Install ? InstallAsync() : ToggleRunAsync();
 
     private Task ToggleRunAsync()
     {
