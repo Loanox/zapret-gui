@@ -10,6 +10,7 @@ public sealed class FakeSystemOps : ISystemOps
     public Dictionary<string, string?> ServiceStates { get; } = new();
     public List<DnsChanged> DnsSnapshot { get; } = new();
     public List<string> ConflictingServices { get; } = new();
+    public bool DefenderVerified { get; set; } = true;
     public CommandResult BatResult { get; set; } = new(0, "");
 
     private void Rec(string call)
@@ -19,7 +20,7 @@ public sealed class FakeSystemOps : ISystemOps
     }
 
     public void AddDefenderExclusion(string path) => Rec("AddDefenderExclusion:" + path);
-    public bool HasDefenderExclusion(string path) { Rec("HasDefenderExclusion:" + path); return false; }
+    public bool HasDefenderExclusion(string path) { Rec("HasDefenderExclusion:" + path); return DefenderVerified; }
     public void RemoveDefenderExclusion(string path) => Rec("RemoveDefenderExclusion:" + path);
     public CommandResult RunBat(string batPath) { Rec("RunBat:" + batPath); return BatResult; }
     public void DeleteService(string name) => Rec("DeleteService:" + name);
