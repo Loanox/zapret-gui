@@ -10,6 +10,7 @@ public sealed class FakeSystemOps : ISystemOps
     public Dictionary<string, string?> ServiceStates { get; } = new();
     public List<DnsChanged> DnsSnapshot { get; } = new();
     public List<string> ConflictingServices { get; } = new();
+    public Action<string>? OnDeleteFolder { get; set; }
     public bool DefenderVerified { get; set; } = true;
     public CommandResult BatResult { get; set; } = new(0, "");
 
@@ -35,5 +36,5 @@ public sealed class FakeSystemOps : ISystemOps
     public void RestoreDns(DnsChanged d) => Rec("RestoreDns:" + d.IfIndex);
     public void InstallDnsCrypt(string dnsDir) => Rec("InstallDnsCrypt:" + dnsDir);
     public void UninstallDnsCrypt(string dnsDir) => Rec("UninstallDnsCrypt:" + dnsDir);
-    public void DeleteFolderOrScheduleOnReboot(string path) => Rec("DeleteFolderOrScheduleOnReboot:" + path);
+    public void DeleteFolderOrScheduleOnReboot(string path) { Rec("DeleteFolderOrScheduleOnReboot:" + path); OnDeleteFolder?.Invoke(path); }
 }

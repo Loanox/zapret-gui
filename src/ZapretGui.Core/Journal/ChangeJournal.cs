@@ -91,6 +91,12 @@ public class ChangeJournal
 
     private void Save()
     {
+        if (_entries.Count == 0)
+        {
+            if (File.Exists(_path)) File.Delete(_path);
+            if (File.Exists(_path + ".tmp")) File.Delete(_path + ".tmp");
+            return;
+        }
         var dir = Path.GetDirectoryName(_path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var tmp = _path + ".tmp";

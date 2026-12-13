@@ -52,10 +52,13 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
 
     public async Task ApplyAsync(AppSettings s, IProgress<string> progress, CancellationToken ct)
     {
-        var dnsApplied = journal.Entries.Any(c => c is DnsChanged);
-        if (s.DnsCrypt && !dnsApplied)
+        if (!journal.Entries.Any(c => c is ServiceCreated { Name: ZapretService }))
+            throw new InstallException("Önce Kur'u kullanın.");
+
+        var dnsPresent = journal.Entries.Any(c => c is DnsChanged || c is ServiceCreated { Name: DnsService });
+        if (s.DnsCrypt)
             await SetUpDnsCryptAsync(progress, ct);
-        else if (!s.DnsCrypt && dnsApplied)
+        else if (dnsPresent)
         {
             progress.Report("DNS geri alınıyor…");
             var r = journal.Undo(c => c is DnsChanged || c is ServiceCreated { Name: DnsService }, ops);
@@ -84,12 +87,21 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
 
     private async Task SetUpDnsCryptAsync(IProgress<string> progress, CancellationToken ct)
     {
-        progress.Report("dnscrypt-proxy indiriliyor…");
-        await fetcher.FetchAsync(PinnedArtifacts.DnsCrypt, p.Downloads, p.Dns, ct);
+        if (!journal.Entries.Any(c => c is ServiceCreated { Name: DnsService }))
+        {
+            progress.Report("dnscrypt-proxy indiriliyor…");
+            await fetcher.FetchAsync(PinnedArtifacts.DnsCrypt, p.Downloads, p.Dns, ct);
 
-        progress.Report("dnscrypt-proxy kuruluyor…");
-        journal.Record(new ServiceCreated(DnsService));
-        ops.InstallDnsCrypt(p.Dns);
+            progress.Report("dnscrypt-proxy kuruluyor…");
+            journal.Record(new ServiceCreated(DnsService));
+            ops.InstallDnsCrypt(p.Dns);
+        }
+
+        if (journal.Entries.Any(c => c is DnsChanged)) return;
+
+        progress.Report("dnscrypt-proxy'nin çalışması bekleniyor…");
+        if (!await WaitRunningAsync(DnsService))
+            throw new InstallException("dnscrypt-proxy servisi çalışmadı; DNS değiştirilmedi.");
 
         progress.Report("DNS yerel sunucuya yönlendiriliyor…");
         foreach (var d in ops.CaptureDns())
@@ -97,6 +109,16 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
             journal.Record(d);
             ops.SetDnsLocal(d.IfIndex);
         }
+    }
+
+    private async Task<bool> WaitRunningAsync(string service)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            if (ops.ServiceState(service) == "RUNNING") return true;
+            await _delay(TimeSpan.FromMilliseconds(500));
+        }
+        return false;
     }
 
     private void WriteConfig(AppSettings s)
@@ -110,11 +132,7 @@ public class Installer(Paths p, ISystemOps ops, IArtifactFetcher fetcher, Change
     {
         var result = ops.RunBat(Bat("kur.bat"));
         progress.Report("Servisin çalışması bekleniyor…");
-        for (var i = 0; i < 10; i++)
-        {
-            if (ops.ServiceState(ZapretService) == "RUNNING") return;
-            await _delay(TimeSpan.FromMilliseconds(500));
-        }
+        if (await WaitRunningAsync(ZapretService)) return;
         throw new InstallException("zapret servisi çalışmadı. kur.bat çıktısı: " + result.Output);
     }
 }

@@ -20,6 +20,7 @@ public class InstallerTests : IDisposable
         _fetcher = new FakeFetcher(_ops);
         _journal = new ChangeJournal(_p.JournalFile);
         _ops.ServiceStates["zapretgui"] = "RUNNING";
+        _ops.ServiceStates["dnscrypt-proxy"] = "RUNNING";
         _ops.DnsSnapshot.Add(new DnsChanged("{g1}", 3, true, [], []));
         _ops.DnsSnapshot.Add(new DnsChanged("{g2}", 4, false, ["8.8.8.8"], []));
     }
@@ -143,5 +144,45 @@ public class InstallerTests : IDisposable
         var ex = await Assert.ThrowsAsync<InstallException>(() => Make().InstallAsync(new AppSettings(), NoProgress, default));
         Assert.Contains("sc hatası XYZ", ex.Message);
         Assert.Equal(10, _ops.Calls.Count(c => c == "ServiceState:zapretgui"));
+    }
+
+    [Fact]
+    public async Task Dnscrypt_not_running_aborts_before_dns_change()
+    {
+        _ops.ServiceStates["dnscrypt-proxy"] = "STOPPED";
+        await Assert.ThrowsAsync<InstallException>(() => Make().InstallAsync(new AppSettings(), NoProgress, default));
+        Assert.DoesNotContain(_ops.Calls, c => c.StartsWith("SetDnsLocal") || c == "CaptureDns");
+        Assert.Equal(10, _ops.Calls.Count(c => c == "ServiceState:dnscrypt-proxy"));
+    }
+
+    [Fact]
+    public async Task Apply_toggling_dnscrypt_off_reverts_stale_service_without_dns()
+    {
+        var inst = Make();
+        _journal.Record(new ServiceCreated("zapretgui"));
+        _journal.Record(new ServiceCreated("dnscrypt-proxy"));
+        await inst.ApplyAsync(new AppSettings { DnsCrypt = false }, NoProgress, default);
+        Assert.DoesNotContain(_journal.Entries, e => e is ServiceCreated { Name: "dnscrypt-proxy" });
+        Assert.Contains("DeleteService:dnscrypt-proxy", _ops.Calls);
+    }
+
+    [Fact]
+    public async Task Apply_toggling_dnscrypt_on_reuses_existing_service()
+    {
+        var inst = Make();
+        _journal.Record(new ServiceCreated("zapretgui"));
+        _journal.Record(new ServiceCreated("dnscrypt-proxy"));
+        await inst.ApplyAsync(new AppSettings { DnsCrypt = true }, NoProgress, default);
+        Assert.DoesNotContain(_ops.Calls, c => c.StartsWith("Fetch") || c.StartsWith("InstallDnsCrypt"));
+        Assert.Contains("SetDnsLocal:3", _ops.Calls);
+        Assert.Equal(2, _journal.Entries.Count(e => e is DnsChanged));
+    }
+
+    [Fact]
+    public async Task Apply_when_not_installed_throws()
+    {
+        var ex = await Assert.ThrowsAsync<InstallException>(() => Make().ApplyAsync(new AppSettings(), NoProgress, default));
+        Assert.Equal("Önce Kur'u kullanın.", ex.Message);
+        Assert.Empty(_ops.Calls);
     }
 }

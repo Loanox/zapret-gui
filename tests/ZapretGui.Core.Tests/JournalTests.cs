@@ -132,4 +132,19 @@ public class JournalTests : IDisposable
         Assert.DoesNotContain(j.Entries, c => c is DnsChanged);
         Assert.Equal(2, new ChangeJournal(JournalPath).Entries.Count);
     }
+
+    [Fact]
+    public void UndoAll_leaves_no_folder_or_journal_file_behind()
+    {
+        var root = Path.Combine(_dir, "root");
+        var path = Path.Combine(root, "degisiklikler.json");
+        var j = new ChangeJournal(path);
+        j.Record(new FilesCreated(root));
+        var ops = new FakeSystemOps { OnDeleteFolder = p => Directory.Delete(p, true) };
+
+        j.UndoAll(ops);
+
+        Assert.False(Directory.Exists(root));
+        Assert.Empty(j.Entries);
+    }
 }
