@@ -34,7 +34,7 @@ public class ArgumentBuilderTests
         var hx = $@"--hostlist-exclude={P.Lists}\haric.txt";
         Assert.Equal(
             ["--wf-tcp=80,443", "--filter-tcp=80", hx, "--dpi-desync=fake,multisplit", "--dpi-desync-autottl=2", "--dpi-desync-fooling=md5sig", "--new",
-             "--filter-tcp=443", hx, "--dpi-desync=multisplit", "--dpi-desync-split-pos=2"],
+             "--filter-tcp=443", hx, "--dpi-desync=fake,multidisorder", "--dpi-desync-split-pos=1,midsld", "--dpi-desync-fooling=badseq"],
             B(S(false, SiteGroup.Discord)));
     }
 

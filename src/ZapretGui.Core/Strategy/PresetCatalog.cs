@@ -4,8 +4,8 @@ public static class PresetCatalog
 {
     public static IReadOnlyList<Preset> All { get; } =
     [
-        new("vodafone-1", "Vodafone 1", "Vodafone ev internetinde paylaşılmış yöntem: isteği 2. bayttan ikiye böler.", "multisplit", SplitPos: "2"),
-        new("vodafone-2", "Vodafone 2", "Vodafone için ikinci yöntem: sahte paket gönderir ve isteği 2. bayttan böler.", "fake,multisplit", SplitPos: "2", Ttl: 5),
+        new("vodafone-1", "Vodafone 1", "Vodafone evde ölçüldü (2026-12-13): sahte paket yollar, isteği parçalayıp ters sırada gönderir. Discord, Wattpad, Pornhub açıldı.", "fake,multidisorder", SplitPos: "1,midsld", Fooling: "badseq"),
+        new("vodafone-2", "Vodafone 2", "Vodafone 1'in güçlü hali: sahte paketi 6 kez yollar, iki bozma yöntemi kullanır. Vodafone 1 bir gün çalışmazsa bunu dene.", "fake,multidisorder", SplitPos: "1,midsld", Fooling: "badseq,md5sig", Repeats: 6),
         new("genel-1", "Genel (çoğu ISS)", "Çoğu sağlayıcıda işe yarayan yöntem: parçaları ters sırada gönderir.", "multidisorder", SplitPos: "2", SplitSeqOvl: 1),
         new("telekom", "Türk Telekom", "Türk Telekom için yöntem: kısa ömürlü sahte paket gönderir.", "fake", Ttl: 4),
         new("superonline", "Superonline", "Superonline için yöntem: sağlama toplamı hilesiyle sahte paket gönderir.", "fake", Fooling: "md5sig"),

@@ -33,7 +33,7 @@ public class ScriptWriterTests : IDisposable
         var excl = @"--hostlist-exclude=\""C:\Program Files\ZapretGUI\lists\haric.txt\""";
         var expectedInner = @"\""C:\Program Files\ZapretGUI\engine\winws.exe\"" --wf-tcp=80,443 --filter-tcp=80 " + excl +
             " --dpi-desync=fake,multisplit --dpi-desync-autottl=2 --dpi-desync-fooling=md5sig --new --filter-tcp=443 " + excl +
-            " --dpi-desync=multisplit --dpi-desync-split-pos=2";
+            " --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=badseq";
         Assert.Equal(expectedInner, bin);
 
         var paths2 = new Paths(_root);
@@ -55,7 +55,7 @@ public class ScriptWriterTests : IDisposable
         Assert.Equal(
             @"sc create zapretgui binPath= ""\""C:\Program Files\ZapretGUI\engine\winws.exe\"" --wf-tcp=80,443 --filter-tcp=80 " + excl +
             " --dpi-desync=fake,multisplit --dpi-desync-autottl=2 --dpi-desync-fooling=md5sig --new --filter-tcp=443 " + excl +
-            @" --dpi-desync=multisplit --dpi-desync-split-pos=2"" DisplayName= ""Zapret GUI"" start= auto",
+            @" --dpi-desync=fake,multidisorder --dpi-desync-split-pos=1,midsld --dpi-desync-fooling=badseq"" DisplayName= ""Zapret GUI"" start= auto",
             line);
     }
 

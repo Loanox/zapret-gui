@@ -2,7 +2,7 @@ using ZapretGui.Core.Probe;
 
 namespace ZapretGui.App.DryRun;
 
-/// <summary>Otomatik bul için sahte ağ: yalnız "Vodafone 2" (TTL 5) etkinken siteler açılır.</summary>
+/// <summary>Otomatik bul için sahte ağ: yalnız "Vodafone 2" (6 tekrar) etkinken siteler açılır.</summary>
 public sealed class DryRunNetwork
 {
     private volatile IReadOnlyList<string>? _active;
@@ -30,6 +30,6 @@ public sealed class DryRunProbe(DryRunNetwork network) : IProbe
     public async Task<bool> CheckAsync(Uri target, CancellationToken ct)
     {
         await Task.Delay(250, ct);
-        return network.Active?.Contains("--dpi-desync-ttl=5") == true;
+        return network.Active?.Contains("--dpi-desync-repeats=6") == true && network.Active?.Contains("--dpi-desync-fooling=badseq,md5sig") == true;
     }
 }
