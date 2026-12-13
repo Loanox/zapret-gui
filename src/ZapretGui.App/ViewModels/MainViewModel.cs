@@ -262,14 +262,10 @@ public sealed class MainViewModel : ObservableObject
         {
             lock (_appearanceLock)
             {
-                var file = _svc.Paths.SettingsFile;
-                var s = File.Exists(file) ? SettingsStore.Load(file) : new AppSettings();
-                s.Theme = mode;
-                s.PaletteId = palette;
-                SettingsStore.Save(file, s);
+                AppearanceStore.Save(_svc.AppearanceFile, new Appearance(mode, palette));
             }
         }
-        catch (Exception e) when (e is SettingsCorruptException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _log.Write("Görünüm seçimi dosyaya yazılamadı (bu oturumda geçerli): " + e.Message);
         }
@@ -495,8 +491,6 @@ public sealed class MainViewModel : ObservableObject
             Quic = Quic,
             Custom = custom,
             CustomNote = custom is null ? null : _customNote,
-            Theme = _persistedMode,
-            PaletteId = _persistedPalette,
         };
     }
 

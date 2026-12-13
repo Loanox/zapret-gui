@@ -1,5 +1,4 @@
 using ThemeChoice = ZapretGui.Core.Settings.ThemeMode; // Application.ThemeMode ile çakışmasın
-using System.IO;
 using System.Security.Principal;
 using System.Windows;
 using ZapretGui.App.Infrastructure;
@@ -23,7 +22,7 @@ public partial class App : Application
         var log = new LogSink(Dispatcher);
         var services = dryRun ? AppServices.CreateDryRun(isAdmin, log) : AppServices.CreateReal(isAdmin);
         // Tema pencere açılmadan uygulanır (titreme olmasın). --palette= / --theme= yalnız bu oturum içindir, dosyaya yazılmaz.
-        var persisted = ReadAppearance(services.Paths.SettingsFile);
+        var persisted = AppearanceStore.Load(services.AppearanceFile, services.Paths.SettingsFile);
         Theme = new ThemeManager(this);
         Theme.Apply(ArgMode(e.Args) ?? persisted.Theme, ArgValue(e.Args, "--palette") ?? persisted.PaletteId);
 
@@ -46,12 +45,6 @@ public partial class App : Application
         var window = new MainWindow(vm, Theme);
         MainWindow = window;
         window.Show();
-    }
-
-    private static AppSettings ReadAppearance(string file)
-    {
-        try { return File.Exists(file) ? SettingsStore.Load(file) : new AppSettings(); }
-        catch { return new AppSettings(); }
     }
 
     private static string? ArgValue(string[] args, string name) =>

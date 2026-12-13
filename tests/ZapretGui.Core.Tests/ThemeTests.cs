@@ -139,3 +139,79 @@ public class ThemeTests
         finally { File.Delete(path); }
     }
 }
+
+public class AppearanceStoreTests
+{
+    private static string TempDir()
+    {
+        var d = Path.Combine(Path.GetTempPath(), "zgui-ap-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    [Fact]
+    public void Roundtrip_creates_missing_folder()
+    {
+        var d = TempDir();
+        try
+        {
+            var f = Path.Combine(d, "alt", "gorunum.json");
+            AppearanceStore.Save(f, new Appearance(ThemeMode.Dark, "kum"));
+            Assert.Equal(new Appearance(ThemeMode.Dark, "kum"), AppearanceStore.Load(f));
+        }
+        finally { Directory.Delete(d, true); }
+    }
+
+    [Fact]
+    public void Missing_file_gives_defaults()
+    {
+        var d = TempDir();
+        try { Assert.Equal(new Appearance(), AppearanceStore.Load(Path.Combine(d, "yok.json"))); }
+        finally { Directory.Delete(d, true); }
+    }
+
+    [Fact]
+    public void Missing_file_falls_back_to_legacy_settings()
+    {
+        var d = TempDir();
+        try
+        {
+            var legacy = Path.Combine(d, "ayarlar.json");
+            SettingsStore.Save(legacy, new AppSettings { Theme = ThemeMode.Light, PaletteId = "latte" });
+            Assert.Equal(new Appearance(ThemeMode.Light, "latte"), AppearanceStore.Load(Path.Combine(d, "gorunum.json"), legacy));
+        }
+        finally { Directory.Delete(d, true); }
+    }
+
+    [Fact]
+    public void Own_file_wins_over_legacy()
+    {
+        var d = TempDir();
+        try
+        {
+            var legacy = Path.Combine(d, "ayarlar.json");
+            var f = Path.Combine(d, "gorunum.json");
+            SettingsStore.Save(legacy, new AppSettings { Theme = ThemeMode.Light, PaletteId = "latte" });
+            AppearanceStore.Save(f, new Appearance(ThemeMode.Dark, "komur"));
+            Assert.Equal(new Appearance(ThemeMode.Dark, "komur"), AppearanceStore.Load(f, legacy));
+        }
+        finally { Directory.Delete(d, true); }
+    }
+
+    [Fact]
+    public void Corrupt_files_give_defaults()
+    {
+        var d = TempDir();
+        try
+        {
+            var f = Path.Combine(d, "gorunum.json");
+            File.WriteAllText(f, "{ bozuk");
+            Assert.Equal(new Appearance(), AppearanceStore.Load(f));
+            File.Delete(f);
+            var legacy = Path.Combine(d, "ayarlar.json");
+            File.WriteAllText(legacy, "{ bozuk");
+            Assert.Equal(new Appearance(), AppearanceStore.Load(f, legacy));
+        }
+        finally { Directory.Delete(d, true); }
+    }
+}

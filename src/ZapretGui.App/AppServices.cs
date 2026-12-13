@@ -18,6 +18,11 @@ namespace ZapretGui.App;
 public sealed record AppServices(bool DryRun, bool IsAdmin, Paths Paths, ISystemOps Ops, ChangeJournal Journal, Installer Installer,
     AutoFinder Finder, AutoSetup Setup, string? JournalError)
 {
+    /// <summary>Görünüm dosyası: gerçek modda %APPDATA%\ZapretGUI\gorunum.json (yönetici gerekmez), deneme modunda geçici klasör.</summary>
+    public string AppearanceFile => DryRun
+        ? Path.Combine(Paths.Root, "gorunum.json")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ZapretGUI", "gorunum.json");
+
     public static AppServices CreateReal(bool isAdmin)
     {
         var paths = Paths.Default;
