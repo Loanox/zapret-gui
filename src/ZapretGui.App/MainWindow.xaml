@@ -55,7 +55,9 @@
             </Border>
             <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
                 <TextBlock Text="Zapret GUI" Style="{StaticResource H1}" />
-                <TextBlock Text="Engellenen sitelere erişim için zapret ve şifreli DNS yöneticisi" Style="{StaticResource Hint}" Margin="0,1,0,0" />
+                <TextBlock Style="{StaticResource Hint}" Margin="0,1,0,0">
+                    <Run Text="Engellenen sitelere erişim için zapret ve şifreli DNS yöneticisi · " /><Run Text="{Binding VersionText, Mode=OneWay}" />
+                </TextBlock>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center"

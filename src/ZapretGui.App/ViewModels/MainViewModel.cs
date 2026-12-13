@@ -59,6 +59,7 @@ public sealed class MainViewModel : ObservableObject
         ? $"Değişiklik kaydı okunamadı ya da bozuk: {p}. Dosyaya dokunulmadı; sistem düğmeleri kapalı."
         : "";
     public string WindowTitle => _svc.DryRun ? "Zapret GUI · DENEME MODU" : "Zapret GUI";
+    public string VersionText { get; } = "Sürüm " + (System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?");
     public ObservableCollection<LogLine> Log => _log.Lines;
 
     // ---- Meşguliyet ----

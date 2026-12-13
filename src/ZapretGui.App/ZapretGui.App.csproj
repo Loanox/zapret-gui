@@ -10,6 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyTitle>Zapret GUI</AssemblyTitle>
     <Product>Zapret GUI</Product>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <!-- Tek dosya yayın: dotnet publish -c Release (build çıktısını değiştirmez). -->

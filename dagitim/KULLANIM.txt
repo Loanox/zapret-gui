@@ -1,0 +1,29 @@
+ZAPRET GUI - KULLANIM
+
+Bu program, engellenen sitelerin (Discord, Wattpad vb.) açılmasını sağlar.
+Kendi bilgisayarında çalışır, hiçbir veri toplamaz.
+
+KURULUM
+1) Zip dosyasını bir klasöre çıkar.
+2) ZapretGUI.exe'ye çift tıkla.
+3) Windows "Windows bilgisayarınızı korudu" (SmartScreen) uyarısı verirse:
+   "Ek bilgi" yazısına tıkla, sonra "Yine de çalıştır"a bas.
+   (Program imzasız olduğu için bu uyarı çıkar; normaldir.)
+4) Üstte "Yönetici izni gerekli" yazarsa "Yönetici olarak yeniden başlat"a bas, izin ver.
+5) "Kur"a bas ve bekle.
+6) Kur bitince program çalışan yöntemi kendisi arar ve uygular.
+   Bu birkaç dakika sürebilir; bazen 30 dakikaya kadar çıkar. Ekrandaki ilerleme çubuğunu izle.
+   Bu sırada bilgisayarı kullanabilirsin ama internet kısa kısa kesilip gelebilir.
+   Vazgeçersen "İptal"e bas; eski ayar korunur.
+7) Bittiğinde Discord, Wattpad gibi siteleri aç. Açılmazsa Ayarlar > Gelişmiş > Derin tarama'yı dene.
+
+KALDIRMAK İÇİN
+Programı aç, "Tamamen kaldır"a bas. Kurulan her şeyi (servis, DNS, Defender istisnası, dosyalar) geri alır.
+
+İNTERNET GİDERSE
+Nadiren DNS ayarı sorun çıkarabilir. Önce programda "Tamamen kaldır"ı dene.
+Olmazsa Yönetici PowerShell'de şu komutu çalıştır (DNS'i otomatiğe döndürür):
+
+  Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses }
+
+Sonra bilgisayarı yeniden başlat.
